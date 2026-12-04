@@ -858,9 +858,15 @@ async function renderPublishedChapter(result) {
         ? (currentChapter.title || episodeLabel)
         : (currentStory.title || "Universo dos Crias");
 
+    const storyPageUrl = new URL("../historia/", window.location.href);
+    storyPageUrl.searchParams.set("slug", currentStory.slug);
+
     criasPresence.update({
         details: `Lendo: ${currentStory.title || "uma história"}`,
         state: `${episodeLabel}: ${currentChapter.title || "Sem título"}`,
+        pageContext: "episode",
+        currentPageUrl: storyPageUrl.href,
+        currentPageButtonLabel: "Ver episódios",
         largeImageUrl: primaryImageUrl,
         largeImageText: primaryImageText,
         smallImageUrl: episodeImageUrl ? (storyCoverUrl || CRIAS_PRESENCE_LOGO_URL) : CRIAS_PRESENCE_LOGO_URL,
