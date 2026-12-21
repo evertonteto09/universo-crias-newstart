@@ -1,5 +1,5 @@
 import { escapeHtml } from "./utils.js";
-import { renderEmojiTokens } from "./emoji-picker.js?v=20261110-emojis-inline-3";
+import { renderEmojiTokens } from "./emoji-picker.js?v=20261221-emojis-inline-4";
 import {
     getChapterImageUrl,
     getStoryNewsImageUrl,
