@@ -88,7 +88,7 @@ async function continueExistingWriterSession() {
         const { writer } = await syncCurrentWriterState(user);
         if (writer) {
             showMessage(message, "Sessão encontrada. Abrindo o portal...");
-            location.href = "../";
+            window.CriasPermalinkCompat.navigate("../");
             return;
         }
 
@@ -130,7 +130,7 @@ discordButton.addEventListener("click", async () => {
     showMessage(message, "Abrindo o Discord para a conta de escritor confirmada neste navegador…");
     try {
         rememberDiscordLoginAttempt(email, remembered);
-        const redirectTo = new URL("../index.html?discord-login=1", window.location.href).href;
+        const redirectTo = window.CriasPermalinkCompat.resolve("../index.html?discord-login=1");
         await signInWithDiscord(redirectTo);
     } catch (error) {
         console.error("[Writer Login] Login Discord falhou:", error);
@@ -158,7 +158,7 @@ form.addEventListener("submit", async (event) => {
             return;
         }
 
-        location.href = "../";
+        window.CriasPermalinkCompat.navigate("../");
     } catch (error) {
         console.error("[Writer Login] Falha no login por e-mail:", error);
         setFormDisabled(false);

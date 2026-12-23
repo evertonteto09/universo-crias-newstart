@@ -237,8 +237,7 @@ document.querySelector(
         try {
             await signOut();
         } finally {
-            location.href =
-                "./login/";
+            window.CriasPermalinkCompat.navigate("./login/");
         }
     }
 );
@@ -755,8 +754,7 @@ form.addEventListener(
 
             dialog.close();
 
-            location.href =
-                `./story-editor/?id=${story.id}`;
+            window.CriasPermalinkCompat.navigate(`./story-editor/?id=${story.id}`);
         } catch (error) {
             console.error(error);
 
@@ -786,7 +784,7 @@ async function validatePendingDiscordLogin() {
         try { await signOut(); } catch (error) {
             console.warn("[Writer Dashboard] Não foi possível encerrar a sessão Discord inesperada:", error);
         }
-        location.replace("./login/?error=discord-account-mismatch");
+        window.CriasPermalinkCompat.navigate("./login/?error=discord-account-mismatch", { replace: true });
         return false;
     }
 
@@ -801,7 +799,7 @@ async function init() {
 
     const writer = await getMyWriterAccount();
     if (!writer) {
-        location.href = "./login/?error=not-writer";
+        window.CriasPermalinkCompat.navigate("./login/?error=not-writer");
         return;
     }
 

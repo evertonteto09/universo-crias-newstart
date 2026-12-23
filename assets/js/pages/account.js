@@ -496,7 +496,7 @@ loginButton.addEventListener("click", async () => {
     loginButton.disabled = true;
     setMessage(loginMessage, "Abrindo o Discord…");
     try {
-        const redirectTo = new URL("../conta/", window.location.href).href;
+        const redirectTo = window.CriasPermalinkCompat.resolve("../conta/");
         await signInWithDiscord(redirectTo);
     } catch (error) {
         console.error("[Account] Login Discord falhou:", error);
@@ -522,7 +522,7 @@ logoutButton.addEventListener("click", async () => {
     logoutButton.disabled = true;
     try {
         await signOut();
-        location.href = "../conta/";
+        window.CriasPermalinkCompat.navigate("../conta/");
     } catch (error) {
         console.error("[Account] Falha ao sair:", error);
         setMessage(prefsMessage, "Não foi possível encerrar a sessão. Tente novamente.", "error");
@@ -551,7 +551,7 @@ deleteAccountButton?.addEventListener("click", async () => {
 
     try {
         await deleteReaderAccount();
-        window.location.replace("../conta/?account_deleted=1");
+        window.CriasPermalinkCompat.navigate("../conta/?account_deleted=1", { replace: true });
     } catch (error) {
         console.error("[Account] Falha ao apagar a conta de leitor:", error?.message || error);
         setMessage(deleteAccountMessage, error?.message || "Não foi possível apagar os dados. Tente novamente.", "error");

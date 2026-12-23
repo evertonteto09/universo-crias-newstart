@@ -16,7 +16,7 @@ import {
     renderDynamicInlineBlock,
     bindDynamicText,
 } from "../core/dynamic-text.js?v=20261106-dynamic-reviews-news-1";
-import { mountEmojiPicker } from "../core/emoji-picker.js?v=20261221-emojis-inline-4";
+import { mountEmojiPicker } from "../core/emoji-picker.js?v=20261110-emojis-inline-3";
 
 import {
     getPublishedChapter,
@@ -858,7 +858,7 @@ async function renderPublishedChapter(result) {
         ? (currentChapter.title || episodeLabel)
         : (currentStory.title || "Universo dos Crias");
 
-    const storyPageUrl = new URL("../historia/", window.location.href);
+    const storyPageUrl = new URL(window.CriasPermalinkCompat.resolve("../historia/"));
     storyPageUrl.searchParams.set("slug", currentStory.slug);
 
     criasPresence.update({

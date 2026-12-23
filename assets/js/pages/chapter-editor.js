@@ -2181,8 +2181,7 @@ function bind() {
                         chapter.id
                     );
 
-                    location.href =
-                        `../story-editor/?id=${storyId}`;
+                    window.CriasPermalinkCompat.navigate(`../story-editor/?id=${storyId}`);
                 },
             });
         },
@@ -2203,8 +2202,7 @@ document.querySelector(
         try {
             await signOut();
         } finally {
-            location.href =
-                "../login/";
+            window.CriasPermalinkCompat.navigate("../login/");
         }
     }
 );
@@ -2215,8 +2213,7 @@ async function init() {
             await getMyWriterAccount();
 
         if (!writer) {
-            location.href =
-                "../login/";
+            window.CriasPermalinkCompat.navigate("../login/");
             return;
         }
 

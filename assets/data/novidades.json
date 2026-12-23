@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "siteNews": [{
+  "id": "central-de-novidades-2027-01",
+  "title": "A central de novidades está no ar!",
+  "date": "2026-12-22",
+  "category": "Site",
+  "summary": "Agora você pode acompanhar as atualizações do Universo dos Crias em uma página dedicada.",
+  "content": [
+    "A central reúne anúncios, melhorias e comunicados oficiais do projeto.",
+    "Novas publicações aparecerão aqui conforme forem lançadas.",
+    "Fiquem ligados nos próximos dias para visualizar as novidades. :>"
+  ],
+  "image": "../assets/img/novidades/anuncios-news.gif",
+  "imageAlt": "CriasNews",
+  "link": null,
+  "linkLabel": null,
+  "featured": true,
+  "published": true
+}],
+  "appNews": [],
+  "mobileRelease": null
+}
