@@ -7,16 +7,27 @@ permalink: /portal-escritor/story-editor/
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Editar história | Histórias dos Crias</title>
-    <link rel="stylesheet" href="../../assets/css/style.css?v=20261122-header-brand-logo-1">
+    <link rel="stylesheet" href="../../assets/css/style.css?v=20261223-news-header-brand-2">
     <link rel="icon" type="image/png" href="../../assets/img/favicons/icon.png" data-universo-favicon="true">
 </head>
 <body>
     <header class="site-header">
-        <a class="brand" href="../../"><img class="brand-logo" src="../../assets/img/logo-universo-crias.webp?v=20261122-logo-path-fix-1" alt="" width="40" height="40" aria-hidden="true">Histórias dos Crias</a>
+        <div class="site-header-brand-group">
+            <a class="brand" href="../../"><img class="brand-logo" src="../../assets/img/logo-universo-crias.webp?v=20261122-logo-path-fix-1" alt="" width="40" height="40" aria-hidden="true">Histórias dos Crias</a>
+            <a class="news-nav-link news-nav-link-brand" href="../../novidades/" aria-label="Novidades do Universo dos Crias">
+                <svg class="news-nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M5 4.75h14a1.25 1.25 0 0 1 1.25 1.25v12A1.25 1.25 0 0 1 19 19.25H5A1.25 1.25 0 0 1 3.75 18V6A1.25 1.25 0 0 1 5 4.75Z" />
+                    <path d="M7.5 8h9M7.5 11.5h9M7.5 15h5" />
+                    <path d="M16.5 15.25h.01" />
+                </svg>
+                <span>Novidades</span>
+            </a>
+        </div>
 
         <nav class="main-nav">
             <a href="../">Dashboard</a>
             <span id="writer-name" class="muted">—</span>
+            
             <button id="logout-button" class="theme-button" type="button">
                 Sair
             </button>
@@ -31,6 +42,7 @@ permalink: /portal-escritor/story-editor/
         </div>
     </main>
 
+    <script src="../../assets/js/core/permalink-compat.js?v=20261223-vscode-permalink-compat-news-1"></script>
     <script type="module" src="../../assets/js/pages/story-editor.js?v=20261107-tab-icons-1"></script>
 </body>
 </html>
