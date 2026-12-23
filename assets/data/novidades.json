@@ -18,6 +18,23 @@
   "featured": true,
   "published": true
 }],
-  "appNews": [],
+  "appNews": [{
+  "id": "mobile-210-criacao-historias",
+  "version": "2.0.1",
+  "title": "Criação de histórias no aplicativo",
+  "date": "2027-01-15",
+  "category": "Funcionalidade",
+  "summary": "Agora os escritores podem iniciar uma história diretamente pelo Crias Mobile.",
+  "content": [
+    "O formulário de criação foi adaptado para telas móveis.",
+    "A história é criada como rascunho e pode ser configurada posteriormente."
+  ],
+  "image": "https://evertonteto09.github.io/universo-crias-newstart/assets/img/novidades/anuncios-news.gif",
+  "imageAlt": "CriasNews",
+  "link": null,
+  "linkLabel": null,
+  "featured": true,
+  "published": true
+}],
   "mobileRelease": null
 }
