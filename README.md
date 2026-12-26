@@ -8,7 +8,7 @@
 
 - `Como faço para publicar?`: Você vai precisar de uma credencial de escritor, para isso basta chamar o criador do site na dm do discord: everton.teto
 
-- `Coisas que você precisa saber`: Até o momento o projeto segue vivo recebendo atualizações constantes mas não sei por quanto tempo consigo manter ele de pé, com o uso execessivo o banco de dados pode para de armazenar os episódios ou imagens das histórias, se isso acontecer terei que comprar um plano que custa 25 doláres o equivalente a 141 reais por mês, então não irei conseguir manter esse projeto de pé se isso acontecer. posso até encontrar outras soluções mas poderia levar um tempo para que isso aconteça.
+- `Coisas que você precisa saber`: Até o momento o projeto segue vivo recebendo atualizações constantes mas não sei por quanto tempo consigo manter ele de pé, com o uso execessivo o banco de dados pode parar de armazenar os episódios ou imagens das histórias, se isso acontecer terei que comprar um plano que custa 25 doláres o equivalente a 141 reais por mês, então não irei conseguir manter esse projeto de pé se isso acontecer. posso até encontrar outras soluções mas poderia levar um tempo para que isso aconteça.
 
 - Vale resaltar também que esse projeto existe por puro hobby do criador que tem tempo livre sobra para continuar o projeto, caso um dia esse tempo acabe o projeto não receberá atualizções ou no pior cenário parar de funcionar. por isso fiquem sempre de olho nas notícias ou na aba novidades no site.
 
