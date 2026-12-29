@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "siteNews": [{
-  "id": "central-de-novidades-2027-01",
+  "id": "central-de-novidades-natal",
   "title": "A central de novidades está no ar!",
   "date": "2026-12-22",
   "category": "Site",
@@ -12,6 +12,27 @@
     "Fiquem ligados nos próximos dias para visualizar as novidades. :>"
   ],
   "image": "../assets/img/novidades/anuncios-news.gif",
+  "imageAlt": "CriasNews",
+  "link": null,
+  "linkLabel": null,
+  "featured": true,
+  "published": true
+},
+
+{
+  "id": "central-de-novidades-2027-01",
+  "title": "Mega atualização de começo de ano!",
+  "date": "2026-12-29",
+  "category": "Site e App",
+  "summary": "Novas funcionalidades chegando em 2027!",
+  "content": [
+    "2026 estava cheio de momentos bons para todos nós, mas ele está chegando ao fim...",
+    "E com isso preparei um mega pacote que estará disponível no site e no aplicativo a partir do dia 1 de Janeiro!",
+    "Isso mesmo, novas funcionalidades estarão disponíveis logo no primeiro dia do ano! espero vocês aqui para ver as novas funções. :>",
+    "Tenho certeza que vocês irão gostar.",
+    "Desejo a todos boas festa de fim de ano e bom começo de ano também! que 2027 esteja repleto de paz e muita felicidade!"
+  ],
+  "image": "../assets/img/novidades/fim-de-ano.gif",
   "imageAlt": "CriasNews",
   "link": null,
   "linkLabel": null,
@@ -36,5 +57,11 @@
   "featured": true,
   "published": true
 }],
-  "mobileRelease": null
+  "mobileRelease": {
+  "version": "3.0.0",
+  "releaseDate": "2027-01-01",
+  "downloadUrl": "https://evertonteto09.github.io/universo-crias-newstart/aplicativo/",
+  "notes": "Uma nova versão do Crias Mobile está disponível.",
+  "published": true
+}
 }
