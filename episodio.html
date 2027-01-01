@@ -7,7 +7,7 @@ permalink: /episodio/
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Episódio | Histórias dos Crias</title>
-    <link rel="stylesheet" href="../assets/css/style.css?v=20261223-news-header-brand-2">
+    <link rel="stylesheet" href="../assets/css/style.css?v=20261229-reader-overflow-fix-1">
     <link rel="icon" type="image/png" href="../assets/img/favicons/icon.png" data-universo-favicon="true">
 </head>
 <body>
@@ -38,6 +38,11 @@ permalink: /episodio/
             </button>
             
             <button class="theme-button" id="theme-toggle" type="button">Tema</button>
+        
+            <a class="notification-bell" data-notification-bell href="#" aria-label="Notificações" title="Notificações" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
+                <span class="notification-badge" data-notification-count hidden></span>
+            </a>
         </nav>
     </header>
 
@@ -50,6 +55,7 @@ permalink: /episodio/
     </footer>
 
     <script src="../assets/js/core/permalink-compat.js?v=20261223-vscode-permalink-compat-news-1"></script>
-    <script type="module" src="../assets/js/pages/chapter-page.js?v=20261204-episode-presence-button-1"></script>
+    <script type="module" src="../assets/js/pages/chapter-page.js?v=20261229-safe-storage-keys-2"></script>
+    <script type="module" src="../assets/js/pages/notification-shell.js?v=20261230-anon-session-2"></script>
 </body>
 </html>

@@ -9,7 +9,7 @@ permalink: /novidades/
     <meta name="description" content="Acompanhe atualizações, melhorias e comunicados oficiais do Universo dos Crias.">
     <meta name="theme-color" content="#6A5ACD">
     <title>Novidades | Universo dos Crias</title>
-    <link rel="stylesheet" href="../assets/css/style.css?v=20261223-news-header-brand-2">
+    <link rel="stylesheet" href="../assets/css/style.css?v=20261223-custom-theme-chapter-label-1">
     <link rel="stylesheet" href="../assets/css/news.css?v=20261223-news-central-1">
     <link rel="icon" type="image/png" href="../assets/img/favicons/icon.png" data-universo-favicon="true">
 </head>
@@ -32,6 +32,11 @@ permalink: /novidades/
             <a href="../conta/">Minha conta</a>
             
             <button class="theme-button" id="theme-toggle" type="button">Tema</button>
+        
+            <a class="notification-bell" data-notification-bell href="#" aria-label="Notificações" title="Notificações" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
+                <span class="notification-badge" data-notification-count hidden></span>
+            </a>
         </nav>
     </header>
 
@@ -73,5 +78,6 @@ permalink: /novidades/
 
     <script src="../assets/js/core/permalink-compat.js?v=20261223-vscode-permalink-compat-news-1"></script>
     <script type="module" src="../assets/js/pages/news.js?v=20261223-news-central-1"></script>
+    <script type="module" src="../assets/js/pages/notification-shell.js?v=20261230-anon-session-2"></script>
 </body>
 </html>

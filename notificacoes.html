@@ -1,0 +1,90 @@
+---
+permalink: /notificacoes/
+---
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Acompanhe as notificações da sua conta no Universo dos Crias.">
+    <meta name="theme-color" content="#6A5ACD">
+    <title>Notificações | Histórias dos Crias</title>
+    <link rel="stylesheet" href="../assets/css/style.css?v=20261223-custom-theme-chapter-label-1">
+    <link rel="stylesheet" href="../assets/css/notifications.css?v=20261223-notifications-theme-dot-fix-1">
+    <link rel="icon" type="image/png" href="../assets/img/favicons/icon.png" data-universo-favicon="true">
+</head>
+<body>
+    <header class="site-header">
+        <div class="site-header-brand-group">
+            <a class="brand" href="../"><img class="brand-logo" src="../assets/img/logo-universo-crias.webp" alt="" width="40" height="40" aria-hidden="true">Histórias dos Crias</a>
+            <a class="news-nav-link news-nav-link-brand" href="../novidades/" aria-label="Novidades do Universo dos Crias">
+                <svg class="news-nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4.75h14a1.25 1.25 0 0 1 1.25 1.25v12A1.25 1.25 0 0 1 19 19.25H5A1.25 1.25 0 0 1 3.75 18V6A1.25 1.25 0 0 1 5 4.75Z"/><path d="M7.5 8h9M7.5 11.5h9M7.5 15h5"/><path d="M16.5 15.25h.01"/></svg>
+                <span>Novidades</span>
+            </a>
+        </div>
+        <nav class="main-nav" aria-label="Navegação principal">
+            <a href="../portal-escritor/login/">Portal do Escritor</a>
+            <a href="../aplicativo/" class="mobile-app-nav-link">Aplicativo Mobile</a>
+            <a href="../conta/">Minha conta</a>
+            <a class="notification-bell" data-notification-bell href="#" aria-label="Notificações" title="Notificações" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
+                <span class="notification-badge" data-notification-count hidden></span>
+            </a>
+            <button class="theme-button" id="theme-toggle" type="button">Tema</button>
+        </nav>
+    </header>
+
+    <main class="page-shell fade-in notifications-page">
+        <section class="hero hero-compact notifications-hero">
+            <span class="eyebrow">UNIVERSO DOS CRIAS · CENTRAL DE NOTIFICAÇÕES</span>
+            <h1>Suas notificações</h1>
+            <p>Acompanhe novidades sobre histórias, avaliações e atividades da sua conta.</p>
+        </section>
+
+        <section id="notifications-sign-in" class="notification-state-card" hidden>
+            <div class="notification-state-icon" aria-hidden="true">🔔</div>
+            <h2>Entre para ver suas notificações</h2>
+            <p>As notificações são vinculadas à sua conta para que você possa acessá-las no site e no aplicativo.</p>
+            <a class="primary-button" href="../conta/">Entrar com Discord</a>
+        </section>
+
+        <section id="notifications-disabled" class="notification-state-card" hidden>
+            <div class="notification-state-icon" aria-hidden="true">🔕</div>
+            <h2>Notificações do site desativadas</h2>
+            <p>Você pode reativar a central nas preferências da sua conta.</p>
+            <a class="secondary-button" href="../conta/">Abrir preferências</a>
+        </section>
+
+        <section id="notifications-content" hidden>
+            <div class="notifications-toolbar">
+                <div class="notifications-filter-list" role="group" aria-label="Filtrar notificações">
+                    <button class="notifications-filter-button active" type="button" data-notification-filter="all" aria-pressed="true">Todas</button>
+                    <button class="notifications-filter-button" type="button" data-notification-filter="unread" aria-pressed="false">Não lidas</button>
+                </div>
+                <div class="notifications-toolbar-actions">
+                    <span id="notifications-unread-count" class="muted" aria-live="polite">—</span>
+                    <button id="notifications-mark-all" class="secondary-button" type="button" disabled>Marcar todas como lidas</button>
+                </div>
+            </div>
+
+            <p id="notifications-message" class="form-message" role="status" aria-live="polite"></p>
+            <div id="notifications-list" class="notifications-list" aria-live="polite"></div>
+            <section id="notifications-empty" class="notification-state-card" hidden>
+                <div class="notification-state-icon" aria-hidden="true">✨</div>
+                <h2>Ainda não há notificações</h2>
+                <p>Quando algo acontecer na comunidade, você encontrará o aviso por aqui.</p>
+            </section>
+            <div class="notifications-load-more-wrap">
+                <button id="notifications-load-more" class="secondary-button" type="button" hidden>Carregar mais</button>
+            </div>
+        </section>
+
+        <p class="muted notification-settings-link"><a class="text-link" href="../conta/">Gerenciar preferências de notificações</a></p>
+    </main>
+
+    <footer class="site-footer"><a href="../">← Voltar para histórias</a></footer>
+    <script src="../assets/js/core/permalink-compat.js?v=20261223-notifications-route-1"></script>
+    <script type="module" src="../assets/js/pages/notifications.js?v=20261223-notifications-theme-dot-fix-1"></script>
+    <script type="module" src="../assets/js/pages/notification-shell.js?v=20261230-anon-session-2"></script>
+</body>
+</html>

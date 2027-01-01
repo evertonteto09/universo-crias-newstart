@@ -9,7 +9,7 @@ permalink: /aplicativo/
     <meta name="description" content="Baixe gratuitamente o aplicativo Universo dos Crias para Android.">
     <meta name="theme-color" content="#6A5ACD">
     <title>Universo dos Crias Mobile — Download para Android</title>
-    <link rel="stylesheet" href="../assets/css/style.css?v=20261223-news-header-brand-2">
+    <link rel="stylesheet" href="../assets/css/style.css?v=20261223-custom-theme-chapter-label-1">
     <link rel="stylesheet" href="../assets/css/crias-presence-download.css?v=20261117-app-page-1">
     <link rel="stylesheet" href="../assets/css/mobile-app-download.css?v=20261117-app-page-3">
     <link rel="icon" type="image/png" href="../assets/img/favicons/icon.png" data-universo-favicon="true">
@@ -33,6 +33,11 @@ permalink: /aplicativo/
             <a href="../conta/">Minha conta</a>
             
             <button class="theme-button" id="theme-toggle" type="button">Tema</button>
+        
+            <a class="notification-bell" data-notification-bell href="#" aria-label="Notificações" title="Notificações" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
+                <span class="notification-badge" data-notification-count hidden></span>
+            </a>
         </nav>
     </header>
 
@@ -65,22 +70,22 @@ permalink: /aplicativo/
                 </p>
                 <a
                     class="presence-download-button presence-download-button--latest mobile-app-download-button"
-                    href="https://github.com/evertonteto09/universo-crias-newstart/releases/download/v2.0.1/universo-dos-crias-mobile-V2.0.1.apk"
+                    href="https://github.com/evertonteto09/universo-crias-newstart/releases/download/v3.0.0/universo-dos-crias-mobile-V3.0.apk"
                     id="mobile-app-download"
                 >
                     <span aria-hidden="true">↓</span>
-                    Baixar versão mais recente · 2.0.1
+                    Baixar versão mais recente · 3.0.0
                 </a>
-                <p class="presence-download-meta">Versão 2.0.0 · Android</p>
+                <p class="presence-download-meta">Versão 2.0.1 · Android</p>
                 <a
                     class="presence-secondary-button presence-download-previous mobile-app-download-previous"
-                    href="https://github.com/evertonteto09/universo-crias-newstart/releases/download/v2.0.0/universo-dos-crias-mobile-V2.0.apk"
+                    href="https://github.com/evertonteto09/universo-crias-newstart/releases/download/v2.0.1/universo-dos-crias-mobile-V2.0.1.apk"
                     id="mobile-app-download-previous"
                 >
                     <span aria-hidden="true">↩</span>
                     Baixar versão anterior
                 </a>
-                <p class="presence-download-meta">Versão 2.0.0 · Android</p>
+                <p class="presence-download-meta">Versão 2.0.1 · Android</p>
                 <p class="mobile-app-open-access">Download aberto: qualquer pessoa pode baixar, sem cadastro, autorização ou lista de acesso.</p>
                 <a class="presence-release-link" href="https://github.com/evertonteto09/universo-crias-newstart/releases" target="_blank" rel="noopener noreferrer">
                     Ver versões e notas de atualização no GitHub
@@ -167,5 +172,6 @@ permalink: /aplicativo/
 
     <script src="../assets/js/core/permalink-compat.js?v=20261223-vscode-permalink-compat-news-1"></script>
     <script type="module" src="../assets/js/pages/mobile-app-download.js?v=20261117-app-page-1"></script>
+    <script type="module" src="../assets/js/pages/notification-shell.js?v=20261230-anon-session-2"></script>
 </body>
 </html>

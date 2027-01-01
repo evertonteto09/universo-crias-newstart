@@ -9,7 +9,7 @@ permalink: /conta/
     <meta name="description" content="Gerencie sua conta e suas preferências no Histórias dos Crias.">
     <meta name="theme-color" content="#6A5ACD">
     <title>Minha conta | Histórias dos Crias</title>
-    <link rel="stylesheet" href="../assets/css/style.css?v=20261223-news-header-brand-2">
+    <link rel="stylesheet" href="../assets/css/style.css?v=20261223-custom-theme-chapter-label-1">
     <link rel="icon" type="image/png" href="../assets/img/favicons/icon.png" data-universo-favicon="true">
 </head>
 <body>
@@ -30,6 +30,11 @@ permalink: /conta/
             <a href="../aplicativo/" class="mobile-app-nav-link">Aplicativo Mobile</a>
             
             <button class="theme-button" id="theme-toggle" type="button">Tema</button>
+        
+            <a class="notification-bell" data-notification-bell href="#" aria-label="Notificações" title="Notificações" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
+                <span class="notification-badge" data-notification-count hidden></span>
+            </a>
         </nav>
     </header>
 
@@ -164,6 +169,55 @@ permalink: /conta/
             </div>
 
 
+            <section class="account-notification-settings" aria-labelledby="account-notification-settings-title">
+                <div class="account-settings-heading">
+                    <div>
+                        <span class="eyebrow">CENTRAL DE NOTIFICAÇÕES</span>
+                        <h2 id="account-notification-settings-title">Gerenciar notificações</h2>
+                        <p class="muted">Escolha quais acontecimentos e canais deseja acompanhar. As preferências da conta são compartilhadas com o aplicativo Android; a autorização do navegador é específica para cada navegador e computador.</p>
+                    </div>
+                </div>
+                <div class="notification-preference-grid">
+                    <label class="account-setting-row notification-master-row" for="account-notifications-enabled">
+                        <span><strong>Ativar notificações</strong><small>Controle geral das notificações da sua conta.</small></span>
+                        <input id="account-notifications-enabled" data-notification-preference="notifications_enabled" type="checkbox" checked>
+                    </label>
+                    <label class="account-setting-row notification-master-row" for="account-site-notifications-enabled">
+                        <span><strong>Notificações no site</strong><small>Exibe o sino, o contador e a central de notificações nesta versão web.</small></span>
+                        <input id="account-site-notifications-enabled" data-notification-preference="site_enabled" type="checkbox" checked>
+                    </label>
+                    <label class="account-setting-row notification-master-row" for="account-web-push-notifications-enabled" aria-describedby="account-web-push-status">
+                        <span>
+                            <strong>Notificações no navegador (Windows)</strong>
+                            <small id="account-web-push-status">Receba avisos nativos neste navegador. A ativação depende de HTTPS, suporte do navegador e configuração da chave VAPID.</small>
+                        </span>
+                        <input id="account-web-push-notifications-enabled" data-notification-preference="web_push_enabled" type="checkbox">
+                    </label>
+                </div>
+
+                <div class="notification-preference-group">
+                    <h3>📚 Para leitores</h3>
+                    <div class="notification-preference-grid">
+                        <label class="account-setting-row" for="account-notify-new-chapters"><span><strong>Novos episódios</strong><small>Quando uma história receber um episódio publicado.</small></span><input id="account-notify-new-chapters" data-notification-preference="new_chapters_enabled" type="checkbox" checked></label>
+                        <label class="account-setting-row" for="account-notify-story-news"><span><strong>Novas notícias</strong><small>Quando uma história publicar uma notícia.</small></span><input id="account-notify-story-news" data-notification-preference="new_story_news_enabled" type="checkbox" checked></label>
+                        <label class="account-setting-row" for="account-notify-new-stories"><span><strong>Novas histórias</strong><small>Quando uma nova obra for publicada.</small></span><input id="account-notify-new-stories" data-notification-preference="new_stories_enabled" type="checkbox" checked></label>
+                        <label class="account-setting-row" for="account-notify-premiere-reminders"><span><strong>Lembretes de estreia</strong><small>Avisos relacionados às estreias programadas.</small></span><input id="account-notify-premiere-reminders" data-notification-preference="premiere_reminders_enabled" type="checkbox" checked></label>
+                        <label class="account-setting-row" for="account-notify-review-likes"><span><strong>Curtidas nas avaliações</strong><small>Quando alguém curtir uma avaliação sua (quando o sistema de curtidas estiver disponível).</small></span><input id="account-notify-review-likes" data-notification-preference="review_likes_enabled" type="checkbox" checked></label>
+                        <label class="account-setting-row" for="account-notify-review-hearts"><span><strong>Corações do autor</strong><small>Quando o autor da obra colocar um coração na sua avaliação.</small></span><input id="account-notify-review-hearts" data-notification-preference="review_hearts_enabled" type="checkbox" checked></label>
+                    </div>
+                </div>
+
+                <div id="account-writer-notification-group" class="notification-preference-group" hidden>
+                    <h3>✍️ Para escritores</h3>
+                    <div class="notification-preference-grid">
+                        <label class="account-setting-row" for="account-notify-new-reviews"><span><strong>Novas avaliações</strong><small>Quando uma história sua receber uma avaliação publicada.</small></span><input id="account-notify-new-reviews" data-notification-preference="new_reviews_enabled" type="checkbox" checked></label>
+                        <label class="account-setting-row" for="account-notify-premiere-finished"><span><strong>Estreias concluídas</strong><small>Quando um episódio agendado for publicado.</small></span><input id="account-notify-premiere-finished" data-notification-preference="premiere_finished_enabled" type="checkbox" checked></label>
+                        <label class="account-setting-row" for="account-notify-discord-reminder"><span><strong>Lembrete de vínculo Discord</strong><small>Lembrete para vincular o Discord à conta de escritor.</small></span><input id="account-notify-discord-reminder" data-notification-preference="discord_link_reminder_enabled" type="checkbox" checked></label>
+                    </div>
+                </div>
+                <p id="account-notification-preferences-message" class="form-message" role="status" aria-live="polite"></p>
+            </section>
+
             <section id="account-delete-section" class="account-danger-zone" aria-labelledby="account-delete-title" hidden>
                 <div class="account-danger-copy">
                     <span class="eyebrow">ZONA DE PERIGO</span>
@@ -185,6 +239,7 @@ permalink: /conta/
     </main>
 
     <script src="../assets/js/core/permalink-compat.js?v=20261223-vscode-permalink-compat-news-1"></script>
-    <script type="module" src="../assets/js/pages/account.js?v=20261107-tab-icons-1"></script>
+    <script type="module" src="../assets/js/pages/account.js?v=20261230-writer-notification-visibility-1"></script>
+    <script type="module" src="../assets/js/pages/notification-shell.js?v=20261230-anon-session-2"></script>
 </body>
 </html>

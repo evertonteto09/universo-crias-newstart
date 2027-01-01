@@ -1,2 +1,8 @@
 [functions.crias-presence-image]
 verify_jwt = false
+
+[functions.send-web-push]
+verify_jwt = false
+
+[functions.send-mobile-push]
+verify_jwt = false
