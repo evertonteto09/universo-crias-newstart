@@ -1,7 +1,7 @@
 import { setupTheme } from "../core/theme.js?v=20261107-tab-icons-1";
 import { setStoryFavicon } from "../core/favicon.js?v=20261107-tab-icons-1";
 import { setupProfanityFilter, filterProfanity } from "../core/profanity-filter.js?v=20261107-tab-icons-1";
-import { renderDynamicContent, renderDynamicInlineBlock, bindDynamicText } from "../core/dynamic-text.js?v=20261106-dynamic-reviews-news-1";
+import { renderDynamicContent, renderDynamicInlineBlock, bindDynamicText } from "../core/dynamic-text.js?v=20261229-masked-links-strike-1";
 import { mountEmojiPicker } from "../core/emoji-picker.js?v=20261221-emojis-inline-4";
 import {
     escapeHtml,
@@ -44,11 +44,23 @@ import {
     getPublishedStoryReviews,
     getPublishedChapterRatingSummaries,
     submitReview,
-} from "../services/review.service.js";
+} from "../services/review.service.js?v=20261228-reactions-1";
 
 import {
     getPublishedStoryNews,
 } from "../services/news.service.js";
+
+import {
+    getReviewReactionSummaries,
+    getStoryNewsReactionSummaries,
+    setReviewLike,
+    setReviewHeart,
+    setStoryNewsLike,
+} from "../services/reactions.service.js?v=20261228-reactions-1";
+import {
+    renderReviewReactionControls,
+    renderStoryNewsLikeControl,
+} from "../core/reaction-ui.js?v=20261228-reactions-1";
 
 import {
     initCriasPresence,
@@ -189,7 +201,7 @@ function notFound() {
     `;
 }
 
-function renderReview(review) {
+function renderReview(review, reactionSummary = {}, isAuthenticated = false) {
     return `
         <article class="review-card">
             <div class="review-meta">
@@ -204,8 +216,40 @@ function renderReview(review) {
             </div>
 
             <p class="review-text">${renderDynamicInlineBlock(review.content)}</p>
+            ${renderReviewReactionControls(review, reactionSummary, isAuthenticated)}
         </article>
     `;
+}
+
+async function renderReviewCards(reviews) {
+    if (!reviews.length) {
+        return `
+            <article class="empty-card">
+                Ainda não há avaliações desta obra.
+            </article>
+        `;
+    }
+
+    let summaries = {};
+    let user = null;
+    try {
+        summaries = await getReviewReactionSummaries(reviews.map((review) => review.id));
+    } catch (error) {
+        console.warn("[Review reactions] Não foi possível carregar as reações das avaliações.", error);
+    }
+    try {
+        user = await getCurrentUser();
+    } catch (error) {
+        console.debug("[Review reactions] Não foi possível identificar a sessão atual.", error);
+    }
+
+    return reviews
+        .map((review) => renderReview(
+            review,
+            summaries[String(review.id)] ?? {},
+            Boolean(user),
+        ))
+        .join("");
 }
 
 function calculateAverage(reviews) {
@@ -354,7 +398,8 @@ async function renderStoryReviewForm(
                     </label>
                     <small class="field-help dynamic-format-help">
                         Formatação: <code>**negrito**</code>, <code>*itálico*</code>,
-                        <code>__sublinhado__</code>, <code>||spoiler||</code> e <code>&#96;código&#96;</code>.
+                        <code>__sublinhado__</code>, <code>~~riscado~~</code>, <code>||spoiler||</code> e <code>&#96;código&#96;</code>.
+                        Links: <code>[texto](https://exemplo.com)</code>.
                     </small>
                     <div id="story-review-emoji-picker" class="emoji-picker-host"></div>
 
@@ -374,14 +419,7 @@ async function renderStoryReviewForm(
                 </form>
               `;
 
-    const reviewsHtml =
-        reviews.length
-            ? reviews.map(renderReview).join("")
-            : `
-                <article class="empty-card">
-                    Ainda não há avaliações desta obra.
-                </article>
-              `;
+    const reviewsHtml = await renderReviewCards(reviews);
 
     return `
         <div class="review-summary-large">
@@ -424,6 +462,7 @@ async function renderStoryReviewForm(
         >
             ${reviewsHtml}
         </div>
+        <p class="form-message reaction-status" data-review-reaction-status role="status" aria-live="polite"></p>
     `;
 }
 
@@ -448,7 +487,7 @@ function formatNewsDate(value) {
     ).format(date);
 }
 
-async function renderNews(news) {
+async function renderNews(news, reactionSummary = {}, isAuthenticated = false) {
     const safeContent = await renderDynamicContent(
         filterProfanity(String(news.content ?? "")),
         String(news.content ?? ""),
@@ -464,13 +503,33 @@ async function renderNews(news) {
             </div>
             <h3>${escapeHtml(news.title)}</h3>
             <div class="news-card-content dynamic-content-root">${safeContent}</div>
+            ${renderStoryNewsLikeControl(news, reactionSummary, isAuthenticated)}
         </article>
     `;
 }
 
 async function renderNewsPanel(news) {
+    let summaries = {};
+    let user = null;
+    if (news.length) {
+        try {
+            summaries = await getStoryNewsReactionSummaries(news.map((item) => item.id));
+        } catch (error) {
+            console.warn("[Story news reactions] Não foi possível carregar as curtidas das notícias.", error);
+        }
+        try {
+            user = await getCurrentUser();
+        } catch (error) {
+            console.debug("[Story news reactions] Não foi possível identificar a sessão atual.", error);
+        }
+    }
+
     const renderedNews = news.length
-        ? (await Promise.all(news.map(renderNews))).join("")
+        ? (await Promise.all(news.map((item) => renderNews(
+            item,
+            summaries[String(item.id)] ?? {},
+            Boolean(user),
+        )))).join("")
         : `
             <article class="empty-card">
                 <span class="eyebrow">NOTÍCIAS</span>
@@ -493,8 +552,81 @@ async function renderNewsPanel(news) {
                 </span>
             </div>
             ${news.length ? `<div class="news-list">${renderedNews}</div>` : renderedNews}
+            <p class="form-message reaction-status" data-news-reaction-status role="status" aria-live="polite"></p>
         </section>
     `;
+}
+
+function setupReactionInteractions(story) {
+    if (page.dataset.reactionInteractionsBound === "true") return;
+    page.dataset.reactionInteractionsBound = "true";
+
+    page.addEventListener("click", async (event) => {
+        const reviewButton = event.target.closest("[data-review-reaction]");
+        if (reviewButton) {
+            if (reviewButton.disabled || reviewButton.dataset.pending === "true") return;
+            reviewButton.dataset.pending = "true";
+            reviewButton.disabled = true;
+            const reviewId = reviewButton.dataset.reviewId;
+            const kind = reviewButton.dataset.reviewReaction;
+            const shouldActivate = reviewButton.getAttribute("aria-pressed") !== "true";
+            const status = page.querySelector("[data-review-reaction-status]");
+
+            try {
+                if (kind === "heart") {
+                    await setReviewHeart(reviewId, shouldActivate);
+                } else {
+                    await setReviewLike(reviewId, shouldActivate);
+                }
+
+                const updatedReviews = await getPublishedStoryReviews(story.id);
+                const list = page.querySelector("#story-review-list");
+                if (list) {
+                    list.innerHTML = await renderReviewCards(updatedReviews);
+                    bindDynamicText(list);
+                }
+                if (status) status.textContent = kind === "heart"
+                    ? (shouldActivate ? "Coração enviado ao leitor!" : "Coração removido.")
+                    : (shouldActivate ? "Avaliação curtida!" : "Curtida removida.");
+            } catch (error) {
+                console.error("[Review reaction]", error);
+                if (status) status.textContent = error.message || "Não foi possível registrar sua reação.";
+                reviewButton.disabled = false;
+                delete reviewButton.dataset.pending;
+            }
+            return;
+        }
+
+        const newsButton = event.target.closest("[data-story-news-like]");
+        if (!newsButton || newsButton.disabled || newsButton.dataset.pending === "true") return;
+        newsButton.dataset.pending = "true";
+        newsButton.disabled = true;
+        const newsId = newsButton.dataset.newsId;
+        const shouldActivate = newsButton.getAttribute("aria-pressed") !== "true";
+        const currentPanel = page.querySelector('[data-story-tab-panel="news"]');
+        const newsPanelWasHidden = currentPanel?.hidden ?? true;
+
+        try {
+            await setStoryNewsLike(newsId, shouldActivate);
+            const updatedNews = await getPublishedStoryNews(story.id);
+            if (currentPanel) {
+                currentPanel.outerHTML = await renderNewsPanel(updatedNews);
+                const refreshedPanel = page.querySelector('[data-story-tab-panel="news"]');
+                if (refreshedPanel) {
+                    refreshedPanel.hidden = newsPanelWasHidden;
+                    bindDynamicText(refreshedPanel);
+                }
+            }
+            const status = page.querySelector("[data-news-reaction-status]");
+            if (status) status.textContent = shouldActivate ? "Notícia curtida!" : "Curtida removida.";
+        } catch (error) {
+            console.error("[Story news reaction]", error);
+            const status = page.querySelector("[data-news-reaction-status]");
+            if (status) status.textContent = error.message || "Não foi possível registrar sua curtida.";
+            newsButton.disabled = false;
+            delete newsButton.dataset.pending;
+        }
+    });
 }
 
 function setupStoryTabs() {
@@ -998,6 +1130,7 @@ async function load() {
         `;
 
         setupStoryTabs();
+        setupReactionInteractions(story);
         setupPublicPremiereCountdowns();
         if (scheduledChapterPreviews.length) {
             document.addEventListener("visibilitychange", async () => {
@@ -1026,6 +1159,7 @@ async function load() {
                 story,
                 reviews,
             );
+        bindDynamicText(reviewsRoot);
         mountEmojiPicker({
             textarea: reviewsRoot.querySelector("#story-review-content"),
             host: reviewsRoot.querySelector("#story-review-emoji-picker"),
@@ -1083,6 +1217,7 @@ async function load() {
 
                     reviewsRoot.innerHTML =
                         await renderStoryReviewForm(story, updatedReviews);
+                    bindDynamicText(reviewsRoot);
                     mountEmojiPicker({
                         textarea: reviewsRoot.querySelector("#story-review-content"),
                         host: reviewsRoot.querySelector("#story-review-emoji-picker"),

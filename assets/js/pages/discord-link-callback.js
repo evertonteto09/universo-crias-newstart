@@ -1,5 +1,5 @@
 import { supabase } from "../core/supabase.js";
-import { getCurrentUserIdentities } from "../services/auth.service.js";
+import { getCurrentUserIdentities } from "../services/auth.service.js?v=20261230-dual-discord-1";
 
 const messageElement = document.querySelector("#discord-callback-message");
 const returnLink = document.querySelector("#discord-callback-return");
@@ -93,11 +93,28 @@ async function finishLinking() {
         return;
     }
 
+    const originalDiscordIds = new Set(
+        Array.isArray(pending.discordIdentityIds)
+            ? pending.discordIdentityIds.map((id) => String(id))
+            : [],
+    );
+    const originalDiscordCount = Number.isFinite(Number(pending.discordCount))
+        ? Number(pending.discordCount)
+        : null;
+
     let lastError = null;
+    let latestDiscordIdentities = [];
     for (let attempt = 0; attempt < 5; attempt += 1) {
         try {
             const identities = await getCurrentUserIdentities();
-            if (identities.some((identity) => identity.provider === "discord")) {
+            latestDiscordIdentities = identities.filter((identity) => identity?.provider === "discord");
+
+            const addedIdentity = originalDiscordCount === null
+                ? latestDiscordIdentities.length > 0
+                : latestDiscordIdentities.some((identity) => !originalDiscordIds.has(String(identity.id)))
+                    && latestDiscordIdentities.length > originalDiscordCount;
+
+            if (addedIdentity && latestDiscordIdentities.length <= 2) {
                 goToDashboard("success");
                 return;
             }
@@ -111,6 +128,14 @@ async function finishLinking() {
 
     if (lastError) {
         console.warn("[Discord callback] Não foi possível confirmar a identidade após novas tentativas.");
+    }
+    if (originalDiscordCount !== null && latestDiscordIdentities.length <= originalDiscordCount) {
+        goToDashboard("error", "identity_already_exists");
+        return;
+    }
+    if (latestDiscordIdentities.length > 2) {
+        goToDashboard("error", "discord_identity_limit_reached");
+        return;
     }
     goToDashboard("error", "not_confirmed");
 }

@@ -221,3 +221,47 @@ export async function deleteReview(reviewId) {
 
     return data;
 }
+
+export async function getPublishedUniverseReviews(universeId) {
+    const { data, error } = await supabase
+        .from("universe_reviews")
+        .select("id, universe_id, reader_name, rating, content, status, created_at")
+        .eq("universe_id", universeId)
+        .eq("status", "published")
+        .order("created_at", { ascending: false });
+
+    if (error) throw error;
+    return data ?? [];
+}
+
+export async function submitUniverseReview({ universeId, readerName, rating, content }) {
+    const cleanName = String(readerName ?? "").trim();
+    const cleanContent = String(content ?? "").trim();
+    const numericRating = Number(rating);
+
+    if (!Number.isSafeInteger(Number(universeId)) || Number(universeId) <= 0) {
+        throw new Error("Universo inválido.");
+    }
+    if (!cleanName) throw new Error("Informe seu nome.");
+    if (cleanName.length > 80) throw new Error("Seu nome deve ter no máximo 80 caracteres.");
+    if (!Number.isInteger(numericRating) || numericRating < 1 || numericRating > 10) {
+        throw new Error("A nota deve estar entre 1 e 10.");
+    }
+    if (!cleanContent) throw new Error("Escreva sua avaliação.");
+    if (cleanContent.length > 3000) throw new Error("A avaliação deve ter no máximo 3.000 caracteres.");
+
+    const { data, error } = await supabase
+        .from("universe_reviews")
+        .insert({
+            universe_id: Number(universeId),
+            reader_name: cleanName,
+            rating: numericRating,
+            content: cleanContent,
+            status: "published",
+        })
+        .select("id, universe_id, reader_name, rating, content, status, created_at")
+        .single();
+
+    if (error) throw error;
+    return data;
+}

@@ -1,4 +1,5 @@
 import { setupTheme } from "../core/theme.js?v=20261107-tab-icons-1";
+import { bindFindReplace } from "../core/find-replace.js?v=20261224-find-replace-1";
 import { EMOJI_CATALOG } from "../core/emoji-picker.js?v=20261110-emojis-inline-3";
 import { getStoryFaviconUrl, normalizeStoryFavicon } from "../core/favicon.js?v=20261107-tab-icons-1";
 import {
@@ -66,7 +67,7 @@ import {
     openConfirmModal,
 } from "../core/modal.js";
 import { mountEmojiPicker } from "../core/emoji-picker.js?v=20261110-emojis-inline-3";
-import { renderDynamicContent, bindDynamicText } from "../core/dynamic-text.js?v=20261106-dynamic-reviews-news-1";
+import { renderDynamicContent, bindDynamicText } from "../core/dynamic-text.js?v=20261229-masked-links-strike-1";
 
 import {
     initCriasPresence,
@@ -717,6 +718,19 @@ async function render() {
                         rows="7"
                     >${escapeHtml(story.description || "")}</textarea>
                 </label>
+                <div class="chapter-media-tools story-description-tools">
+                    <button
+                        id="story-description-find-replace-button"
+                        class="secondary-button"
+                        type="button"
+                        aria-expanded="false"
+                        aria-controls="story-description-find-replace-host"
+                    >
+                        🔎 Localizar e substituir
+                    </button>
+                    <span class="muted">Atalho: Ctrl + H.</span>
+                </div>
+                <div id="story-description-find-replace-host"></div>
 
                 <section class="story-genres-editor" aria-labelledby="story-genres-editor-title">
                     <div class="story-genres-editor-heading">
@@ -1321,9 +1335,15 @@ function openNewsForm(existingNews = null) {
                 Conteúdo
                 <textarea id="modal-news-content" rows="10" maxlength="10000" placeholder="Escreva a novidade que deseja compartilhar..." required>${isEditing ? escapeHtml(existingNews.content) : ""}</textarea>
             </label>
+            <div class="chapter-media-tools">
+                <button type="button" id="modal-news-find-replace-button" class="secondary-button" aria-expanded="false" aria-controls="modal-news-find-replace-host">🔎 Localizar e substituir</button>
+                <span class="muted">Atalho: Ctrl + H. Os códigos das imagens permanecem protegidos.</span>
+            </div>
+            <div id="modal-news-find-replace-host"></div>
             <small class="field-help dynamic-format-help">
                 Formatação: <code>**negrito**</code>, <code>*itálico*</code>,
-                <code>__sublinhado__</code>, <code>||spoiler||</code> e <code>&#96;código&#96;</code>.
+                <code>__sublinhado__</code>, <code>~~riscado~~</code>, <code>||spoiler||</code> e <code>&#96;código&#96;</code>.
+                Links: <code>[texto](https://exemplo.com)</code>.
                 Títulos: <code>#</code>, <code>##</code> ou <code>###</code> no início da linha.
                 Citações: comece o bloco com <code>&lt;</code> e termine com <code>&gt;</code>.
                 As imagens continuam sendo inseridas pelo gerenciador abaixo.
@@ -1435,6 +1455,12 @@ function openNewsForm(existingNews = null) {
     syncSourcePanels();
 
     bindProtectedNewsImageEditing(textarea, feedback);
+    bindFindReplace({
+        textarea,
+        triggerButton: form?.querySelector("#modal-news-find-replace-button"),
+        panelHost: form?.querySelector("#modal-news-find-replace-host"),
+        getProtectedRanges: () => getProtectedNewsImageRanges(textarea?.value || ""),
+    });
     textarea?.addEventListener("input", () => void renderNewsImageManager(modal));
     void renderNewsImageManager(modal);
 
@@ -1700,6 +1726,12 @@ function bindStoryPublication() {
 function bindStorySettings() {
     const form = document.querySelector("#story-settings-form");
     const message = document.querySelector("#story-settings-message");
+    const descriptionTextarea = form?.querySelector("#story-description");
+    bindFindReplace({
+        textarea: descriptionTextarea,
+        triggerButton: form?.querySelector("#story-description-find-replace-button"),
+        panelHost: form?.querySelector("#story-description-find-replace-host"),
+    });
     const coverType = document.querySelector("#cover-type");
     const urlGroup = document.querySelector("#cover-url-group");
     const fileGroup = document.querySelector("#cover-file-group");

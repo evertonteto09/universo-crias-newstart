@@ -24,6 +24,7 @@
         ["/historia/", "/historia.html"],
         ["/episodio/", "/episodio.html"],
         ["/conta/", "/conta.html"],
+        ["/notificacoes/", "/notificacoes.html"],
         ["/aplicativo/", "/aplicativo.html"],
         ["/crias-presence/", "/crias-presence.html"],
         ["/novidades/", "/novidades.html"],

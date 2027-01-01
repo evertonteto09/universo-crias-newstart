@@ -15,7 +15,7 @@ import {
     renderDynamicContent,
     renderDynamicInlineBlock,
     bindDynamicText,
-} from "../core/dynamic-text.js?v=20261106-dynamic-reviews-news-1";
+} from "../core/dynamic-text.js?v=20261229-masked-links-strike-1";
 import { mountEmojiPicker } from "../core/emoji-picker.js?v=20261110-emojis-inline-3";
 
 import {
@@ -36,7 +36,15 @@ import {
 import {
     getPublishedChapterReviews,
     submitReview,
-} from "../services/review.service.js";
+} from "../services/review.service.js?v=20261228-reactions-1";
+import {
+    getReviewReactionSummaries,
+    setReviewLike,
+    setReviewHeart,
+} from "../services/reactions.service.js?v=20261228-reactions-1";
+import {
+    renderReviewReactionControls,
+} from "../core/reaction-ui.js?v=20261228-reactions-1";
 
 import {
     getCurrentUser,
@@ -256,33 +264,41 @@ async function loadReviews() {
         `;
     }
 
+    let reactionSummaries = {};
+    let currentUser = null;
+    if (reviews.length) {
+        try {
+            reactionSummaries = await getReviewReactionSummaries(reviews.map((review) => review.id));
+        } catch (error) {
+            console.warn("[Chapter review reactions] Não foi possível carregar as reações.", error);
+        }
+        try {
+            currentUser = await getCurrentUser();
+        } catch (error) {
+            console.debug("[Chapter review reactions] Não foi possível identificar a sessão atual.", error);
+        }
+    }
+
     reviewList.innerHTML =
         reviews.length
             ? reviews
-                .map(
-                    (review) => `
-                        <article
-                            class="review-card"
-                        >
-                            <div class="review-meta">
-                                <strong>
-                                    ${escapeHtml(
-                                        review.reader_name
-                                    )}
-                                </strong>
-
-                                <span class="review-rating-display" title="${review.rating}/10">
-                                    ${ratingStars(review.rating)}
-                                    <strong>${Number(review.rating)}/10</strong>
-                                </span>
-                            </div>
-
-                            <p class="review-text">${renderDynamicInlineBlock(
-                                review.content
-                            )}</p>
-                        </article>
-                    `
-                )
+                .map((review) => `
+                    <article class="review-card">
+                        <div class="review-meta">
+                            <strong>${escapeHtml(review.reader_name)}</strong>
+                            <span class="review-rating-display" title="${review.rating}/10">
+                                ${ratingStars(review.rating)}
+                                <strong>${Number(review.rating)}/10</strong>
+                            </span>
+                        </div>
+                        <p class="review-text">${renderDynamicInlineBlock(review.content)}</p>
+                        ${renderReviewReactionControls(
+                            review,
+                            reactionSummaries[String(review.id)] ?? {},
+                            Boolean(currentUser),
+                        )}
+                    </article>
+                `)
                 .join("")
             : `
                 <article class="empty-card">
@@ -291,6 +307,37 @@ async function loadReviews() {
               `;
 
     bindDynamicText(reviewList);
+
+    if (reviewList.dataset.reactionHandlerBound !== "true") {
+        reviewList.dataset.reactionHandlerBound = "true";
+        reviewList.addEventListener("click", async (event) => {
+            const button = event.target.closest("[data-review-reaction]");
+            if (!button || button.disabled || button.dataset.pending === "true") return;
+
+            button.dataset.pending = "true";
+            button.disabled = true;
+            const reviewId = button.dataset.reviewId;
+            const kind = button.dataset.reviewReaction;
+            const shouldActivate = button.getAttribute("aria-pressed") !== "true";
+            const status = document.querySelector("[data-review-reaction-status]");
+
+            try {
+                if (kind === "heart") await setReviewHeart(reviewId, shouldActivate);
+                else await setReviewLike(reviewId, shouldActivate);
+
+                await loadReviews();
+                const feedback = document.querySelector("[data-review-reaction-status]");
+                if (feedback) feedback.textContent = kind === "heart"
+                    ? (shouldActivate ? "Coração enviado ao leitor!" : "Coração removido.")
+                    : (shouldActivate ? "Avaliação curtida!" : "Curtida removida.");
+            } catch (error) {
+                console.error("[Chapter review reaction]", error);
+                if (status) status.textContent = error.message || "Não foi possível registrar sua reação.";
+                button.disabled = false;
+                delete button.dataset.pending;
+            }
+        });
+    }
 }
 
 function bindReviewForm() {
@@ -517,7 +564,8 @@ async function renderPage() {
                 </label>
                 <small class="field-help dynamic-format-help">
                     Formatação: <code>**negrito**</code>, <code>*itálico*</code>,
-                    <code>__sublinhado__</code>, <code>||spoiler||</code> e <code>&#96;código&#96;</code>.
+                    <code>__sublinhado__</code>, <code>~~riscado~~</code>, <code>||spoiler||</code> e <code>&#96;código&#96;</code>.
+                    Links: <code>[texto](https://exemplo.com)</code>.
                 </small>
                 <div id="chapter-review-emoji-picker" class="emoji-picker-host"></div>
 
@@ -611,6 +659,7 @@ async function renderPage() {
                         Carregando avaliações...
                     </article>
                 </div>
+                <p class="form-message reaction-status" data-review-reaction-status role="status" aria-live="polite"></p>
             </section>
         </article>
     `;

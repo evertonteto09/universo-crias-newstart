@@ -11,6 +11,12 @@ import {
 import { getCachedCustomThemeSettings, normalizeCustomThemeSettings } from "../services/custom-theme.service.js?v=20261107-tab-icons-1";
 import { initCriasPresence } from "../services/crias-presence.service.js?v=20261107-universe-presence-1";
 import { deleteReaderAccount } from "../services/account-deletion.service.js?v=20261107-tab-icons-1";
+import { getNotificationPreferences, saveNotificationPreferencePatch } from "../services/notifications.service.js?v=20261224-webpush-preference-1";
+import {
+    getWebPushAvailability,
+    ensureWebPushSubscription,
+    removeCurrentWebPushSubscription,
+} from "../services/web-push.service.js?v=20261224-webpush-stage2-1";
 
 setupTheme();
 
@@ -55,6 +61,12 @@ const controls = {
     presence_show_story_section: document.querySelector("#account-show-story-section"),
     presence_show_current_page_button: document.querySelector("#account-show-current-page-button"),
 };
+const notificationControls = [...document.querySelectorAll("[data-notification-preference]")];
+const notificationPreferencesMessage = document.querySelector("#account-notification-preferences-message");
+const writerNotificationGroup = document.querySelector("#account-writer-notification-group");
+const webPushControl = document.querySelector("#account-web-push-notifications-enabled");
+const webPushStatus = document.querySelector("#account-web-push-status");
+let currentNotificationPreferences = null;
 
 function setMessage(element, message, kind = "") {
     element.textContent = message;
@@ -410,6 +422,85 @@ async function handleUnlinkIdentity(identity, button) {
     }
 }
 
+function fillNotificationPreferences(preferences) {
+    currentNotificationPreferences = { ...preferences };
+    for (const input of notificationControls) {
+        const key = input.dataset.notificationPreference;
+        if (key && typeof preferences[key] === "boolean") input.checked = preferences[key];
+    }
+}
+
+function configureWebPushControl() {
+    if (!webPushControl || !webPushStatus) return;
+    const availability = getWebPushAvailability();
+    webPushControl.disabled = !availability.available;
+
+    if (!availability.available) {
+        webPushStatus.textContent = availability.message;
+    } else if (currentNotificationPreferences?.web_push_enabled && window.Notification?.permission === "granted") {
+        webPushStatus.textContent = "A preferência está ativa. Verificando a inscrição deste navegador…";
+    } else if (currentNotificationPreferences?.web_push_enabled) {
+        webPushStatus.textContent = "A preferência está ativa na conta, mas este navegador ainda precisa conceder permissão para receber avisos.";
+    } else {
+        webPushStatus.textContent = availability.permissionDenied
+            ? availability.message
+            : "Ative para autorizar este navegador a receber notificações do Universo dos Crias.";
+    }
+}
+
+async function updateNotificationPreference(key, value, input) {
+    const previous = currentNotificationPreferences?.[key];
+    if (!currentNotificationPreferences || typeof previous !== "boolean") return;
+    input.disabled = true;
+    input.checked = value;
+    setMessage(notificationPreferencesMessage, "Salvando preferências de notificações…");
+
+    try {
+        if (key === "web_push_enabled" && value) {
+            // A solicitação de permissão ocorre diretamente a partir da ação do usuário.
+            await ensureWebPushSubscription({ requestPermission: true });
+            try {
+                currentNotificationPreferences = await saveNotificationPreferencePatch({ web_push_enabled: true });
+            } catch (saveError) {
+                // Se não for possível salvar a preferência, desfazemos a inscrição recém-registrada.
+                try {
+                    await removeCurrentWebPushSubscription();
+                } catch (cleanupError) {
+                    console.warn("[Account] Falha ao desfazer inscrição Web Push após erro ao salvar preferência:", cleanupError);
+                }
+                throw saveError;
+            }
+            webPushStatus.textContent = "Este navegador foi autorizado e registrado. O envio automático será conectado na próxima etapa.";
+        } else if (key === "web_push_enabled" && !value) {
+            // Desativa primeiro o canal na conta; mesmo que a limpeza local falhe,
+            // a próxima função de envio já deverá respeitar a preferência desligada.
+            currentNotificationPreferences = await saveNotificationPreferencePatch({ web_push_enabled: false });
+            try {
+                await removeCurrentWebPushSubscription();
+                webPushStatus.textContent = "Notificações do navegador desativadas neste canal.";
+            } catch (cleanupError) {
+                console.warn("[Account] A preferência foi desativada, mas a inscrição local não foi totalmente removida:", cleanupError);
+                webPushStatus.textContent = "Preferência desativada. A limpeza desta inscrição será concluída quando houver conexão com o serviço.";
+            }
+        } else {
+            currentNotificationPreferences = await saveNotificationPreferencePatch({ [key]: value });
+        }
+
+        fillNotificationPreferences(currentNotificationPreferences);
+        setMessage(notificationPreferencesMessage, "Preferência de notificação salva na sua conta.", "success");
+    } catch (error) {
+        console.error("[Account] Falha ao salvar preferência de notificação:", error);
+        input.checked = previous;
+        if (key === "web_push_enabled") configureWebPushControl();
+        setMessage(notificationPreferencesMessage, error?.message || "Não foi possível salvar esta preferência. Confira se a migração SQL de notificações foi aplicada.", "error");
+    } finally {
+        if (key === "web_push_enabled") configureWebPushControl();
+        input.disabled = false;
+        // configureWebPushControl pode manter o controle indisponível se faltar VAPID.
+        if (key === "web_push_enabled" && !getWebPushAvailability().available) input.disabled = true;
+    }
+}
+
 async function updatePreference(key, value) {
     const current = preferencesFromControls();
     const next = { ...current, [key]: value };
@@ -463,12 +554,14 @@ async function renderAccount() {
     if (accountRoleWasVerified) {
         roleLabel.textContent = isWriter ? "Escritor" : "Leitor";
         visible(roleActions, isWriter);
+        visible(writerNotificationGroup, isWriter);
         currentAccountIsVerifiedReader = !isWriter;
         visible(deleteAccountSection, currentAccountIsVerifiedReader);
         if (currentAccountIsVerifiedReader) setMessage(deleteAccountMessage, "Você pode solicitar a exclusão da sua conta de leitor e das preferências associadas.");
     } else {
         roleLabel.textContent = "Papel não verificado";
         visible(roleActions, false);
+        visible(writerNotificationGroup, false);
         visible(deleteAccountSection, false);
         setMessage(deleteAccountMessage, "Não foi possível confirmar o tipo da conta. A exclusão fica indisponível até a verificação funcionar.", "error");
     }
@@ -489,6 +582,32 @@ async function renderAccount() {
         console.error("[Account] Falha ao carregar preferências:", error);
         fillControls(preferenceDefaults());
         setMessage(prefsMessage, "Não foi possível carregar as preferências da conta. Confira se a migração SQL foi executada no Supabase.", "error");
+    }
+
+    try {
+        const notificationPreferences = await getNotificationPreferences();
+        if (notificationPreferences) {
+            fillNotificationPreferences(notificationPreferences);
+            configureWebPushControl();
+
+            // Ao abrir a conta, restaura silenciosamente a inscrição deste navegador
+            // somente se a preferência já estiver ativa e a permissão já tiver sido dada.
+            if (notificationPreferences.web_push_enabled && window.Notification?.permission === "granted") {
+                try {
+                    await ensureWebPushSubscription({ requestPermission: false });
+                    if (webPushStatus) webPushStatus.textContent = "Este navegador está autorizado e registrado para receber notificações.";
+                } catch (syncError) {
+                    console.warn("[Account] Não foi possível sincronizar a inscrição Web Push deste navegador:", syncError);
+                    if (webPushStatus) webPushStatus.textContent = syncError?.message || "Não foi possível atualizar a inscrição deste navegador.";
+                }
+            } else if (notificationPreferences.web_push_enabled && webPushStatus) {
+                webPushStatus.textContent = "A preferência está ativa na conta, mas este navegador ainda precisa conceder permissão para receber avisos.";
+            }
+        }
+    } catch (error) {
+        console.error("[Account] Falha ao carregar preferências de notificações:", error);
+        setMessage(notificationPreferencesMessage, "Não foi possível carregar as preferências. Execute a migração SQL do sistema de notificações no Supabase.", "error");
+        notificationControls.forEach((input) => { input.disabled = true; });
     }
 }
 
@@ -512,6 +631,14 @@ for (const [key, input] of Object.entries(controls)) {
     });
 }
 
+for (const input of notificationControls) {
+    input.addEventListener("change", () => {
+        const key = input.dataset.notificationPreference;
+        if (!key) return;
+        void updateNotificationPreference(key, input.checked, input);
+    });
+}
+
 window.addEventListener("hdc-user-preferences-applied", (event) => {
     if (profileSection.hidden) return;
     const preferences = event.detail?.preferences;
@@ -521,6 +648,13 @@ window.addEventListener("hdc-user-preferences-applied", (event) => {
 logoutButton.addEventListener("click", async () => {
     logoutButton.disabled = true;
     try {
+        // Remove a inscrição deste navegador antes de encerrar a sessão para
+        // evitar que um computador compartilhado continue exibindo avisos da conta.
+        try {
+            await removeCurrentWebPushSubscription();
+        } catch (cleanupError) {
+            console.warn("[Account] Não foi possível limpar a inscrição Web Push ao sair:", cleanupError);
+        }
         await signOut();
         window.CriasPermalinkCompat.navigate("../conta/");
     } catch (error) {

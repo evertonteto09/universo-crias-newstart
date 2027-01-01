@@ -1,6 +1,6 @@
 import { setupTheme } from "../core/theme.js?v=20261107-tab-icons-1";
 import { openConfirmModal } from "../core/modal.js";
-import { renderDynamicInlineBlock, bindDynamicText } from "../core/dynamic-text.js?v=20261106-dynamic-reviews-news-1";
+import { renderDynamicInlineBlock, bindDynamicText } from "../core/dynamic-text.js?v=20261229-masked-links-strike-1";
 import {
     escapeHtml,
     storyCoverSource,
@@ -12,7 +12,7 @@ import {
     readSelectedStoryGenres,
 } from "../core/story-genres.js?v=20261028-story-genres-1";
 
-import { signOut, linkDiscordIdentity, getCurrentUserIdentities, getCurrentUser } from "../services/auth.service.js";
+import { signOut, linkDiscordIdentity, getCurrentUserIdentities, getCurrentUser } from "../services/auth.service.js?v=20261230-dual-discord-1";
 import { rememberWriterLoginState, readPendingDiscordLogin, clearPendingDiscordLogin, clearPendingDiscordLoginIfExpired, invalidateRememberedDiscordLink } from "../services/local-account-state.service.js?v=20261024-local-login-state-2";
 import {
     getMyWriterAccount,
@@ -29,7 +29,15 @@ import {
     getWriterReviews,
     moderateReview,
     deleteReview,
-} from "../services/review.service.js";
+} from "../services/review.service.js?v=20261228-reactions-1";
+import {
+    getReviewReactionSummaries,
+    setReviewLike,
+    setReviewHeart,
+} from "../services/reactions.service.js?v=20261228-reactions-1";
+import {
+    renderReviewReactionControls,
+} from "../core/reaction-ui.js?v=20261228-reactions-1";
 import { initStoryUniverseDashboard } from "./story-universe-manager.js?v=20261108-universe-editor-presence-1";
 
 import {
@@ -122,6 +130,7 @@ const newStoryButton =
     );
 
 let stories = [];
+let activeReviewStoryId = null;
 
 const dialog =
     document.createElement("dialog");
@@ -337,6 +346,7 @@ async function loadReviews(storyId) {
     if (!Number.isSafeInteger(normalizedStoryId) || normalizedStoryId <= 0) {
         throw new Error("Selecione uma história válida para consultar as avaliações.");
     }
+    activeReviewStoryId = normalizedStoryId;
 
     const selectedStory = stories.find(
         (story) => Number(story.id) === normalizedStoryId,
@@ -368,6 +378,17 @@ async function loadReviews(storyId) {
 
     try {
         const reviews = await getWriterReviews(normalizedStoryId);
+        let reactionSummaries = {};
+        const publishedReviewIds = reviews
+            .filter((review) => review.status === "published")
+            .map((review) => review.id);
+        if (publishedReviewIds.length) {
+            try {
+                reactionSummaries = await getReviewReactionSummaries(publishedReviewIds);
+            } catch (reactionError) {
+                console.warn("[Writer Dashboard] Não foi possível carregar as reações das avaliações.", reactionError);
+            }
+        }
 
         reviewList.innerHTML = reviews.length
             ? reviews.map((review) => {
@@ -390,6 +411,11 @@ async function loadReviews(storyId) {
                                 ${review.chapter_id ? "Episódio específico" : "Obra completa"}
                                 · ${isPublished ? "Visível" : "Oculta"}
                             </small>
+                            ${isPublished ? renderReviewReactionControls(
+                                review,
+                                reactionSummaries[String(review.id)] ?? {},
+                                true,
+                            ) : ""}
                         </div>
                         <div class="review-writer-actions">
                             <button
@@ -419,6 +445,42 @@ async function loadReviews(storyId) {
             `;
 
         bindDynamicText(reviewList);
+
+        if (reviewList.dataset.reactionHandlerBound !== "true") {
+            reviewList.dataset.reactionHandlerBound = "true";
+            reviewList.addEventListener("click", async (event) => {
+                const reactionButton = event.target.closest("[data-review-reaction]");
+                if (!reactionButton || reactionButton.disabled || reactionButton.dataset.pending === "true") return;
+
+                reactionButton.dataset.pending = "true";
+                reactionButton.disabled = true;
+                const reviewId = reactionButton.dataset.reviewId;
+                const reactionKind = reactionButton.dataset.reviewReaction;
+                const shouldActivate = reactionButton.getAttribute("aria-pressed") !== "true";
+
+                try {
+                    if (reactionKind === "heart") await setReviewHeart(reviewId, shouldActivate);
+                    else await setReviewLike(reviewId, shouldActivate);
+                    await loadReviews(activeReviewStoryId);
+                    showMessage(
+                        document.querySelector("#review-reaction-message"),
+                        reactionKind === "heart"
+                            ? (shouldActivate ? "Coração enviado ao leitor!" : "Coração removido.")
+                            : (shouldActivate ? "Avaliação curtida!" : "Curtida removida."),
+                        "success",
+                    );
+                } catch (reactionError) {
+                    console.error("[Writer Dashboard] Falha ao registrar reação:", reactionError);
+                    reactionButton.disabled = false;
+                    delete reactionButton.dataset.pending;
+                    showMessage(
+                        document.querySelector("#review-reaction-message"),
+                        reactionError.message || "Não foi possível registrar a reação.",
+                        "error",
+                    );
+                }
+            });
+        }
 
         reviewList.querySelectorAll(".toggle-review-status-button").forEach((button) => {
             button.addEventListener("click", (event) => {
@@ -501,48 +563,67 @@ function setDiscordLinkFeedback(message, kind = "") {
     discordLinkFeedback.hidden = !message;
 }
 
-function setDiscordButtonState(linked) {
+function setDiscordButtonState(discordCount) {
     if (!linkDiscordButton) return;
+    const count = Math.max(0, Number(discordCount) || 0);
+    const limitReached = count >= 2;
 
-    linkDiscordButton.disabled = linked;
-    linkDiscordButton.dataset.discordLinked = String(linked);
-    linkDiscordButton.textContent = linked ? "Discord vinculado ✓" : "Vincular Discord";
+    linkDiscordButton.disabled = limitReached;
+    linkDiscordButton.dataset.discordCount = String(count);
+    linkDiscordButton.textContent = limitReached
+        ? "Discords vinculados (2/2)"
+        : count === 1
+            ? "Adicionar Discord (2ª conta)"
+            : "Vincular Discord";
 
-    const tooltip = linked
-        ? "Conta conectada ao Discord"
-        : "Vincule uma vez para entrar pelo Discord nas próximas visitas.";
+    const tooltip = limitReached
+        ? "Esta conta já possui as duas contas Discord permitidas."
+        : count === 1
+            ? "Adicione uma segunda conta Discord para entrar nesta mesma conta de escritor."
+            : "Vincule uma conta Discord para entrar no Portal do Escritor.";
     if (discordLinkControl) discordLinkControl.title = tooltip;
-    linkDiscordButton.setAttribute(
-        "aria-label",
-        linked
-            ? "Discord vinculado. Conta conectada ao Discord."
-            : "Vincular Discord à conta atual.",
-    );
+    linkDiscordButton.setAttribute("aria-label", tooltip);
 }
 
 async function refreshDiscordLinkStatus() {
-    if (!linkDiscordButton) return false;
+    if (!linkDiscordButton) return 0;
 
     try {
         const identities = await getCurrentUserIdentities();
-        const linked = identities.some((identity) => identity.provider === "discord");
+        const discordCount = identities.filter((identity) => identity.provider === "discord").length;
         const user = await getCurrentUser();
         if (user) rememberWriterLoginState(user, { isWriter: true, identities });
-        setDiscordButtonState(linked);
-        return linked;
+        setDiscordButtonState(discordCount);
+        return discordCount;
     } catch (error) {
         console.warn("[Writer Dashboard] Não foi possível consultar o vínculo do Discord:", error);
-        const message = "Não foi possível consultar o vínculo do Discord.";
+        const message = "Não foi possível consultar as contas Discord vinculadas.";
         if (discordLinkControl) discordLinkControl.title = message;
         linkDiscordButton.setAttribute("aria-label", message);
-        linkDiscordButton.disabled = false;
-        return false;
+        linkDiscordButton.disabled = true;
+        return null;
     }
+}
+
+function discordLinkErrorMessage(error) {
+    const code = String(error?.code || "").toLowerCase();
+    const message = String(error?.message || "").toLowerCase();
+    if (code === "identity_already_exists" || message.includes("identity already linked") || message.includes("identity_already_exists")) {
+        return "Essa conta Discord já está vinculada a este ou a outro perfil do Universo dos Crias. Para adicionar a segunda, autorize uma conta Discord diferente.";
+    }
+    if (code === "discord_identity_limit_reached") {
+        return "Esta conta já possui as duas contas Discord permitidas.";
+    }
+    if (code === "manual_linking_disabled" || message.includes("manual linking")) {
+        return "A vinculação manual está desativada na configuração de autenticação do Supabase.";
+    }
+    return error?.message || "Não foi possível iniciar o vínculo com o Discord. Tente novamente.";
 }
 
 function discordLinkResultMessage(reason) {
     const messages = {
-        identity_already_exists: "Esta conta do Discord já está vinculada a outra conta do Universo dos Crias. O Supabase não permite associar a mesma identidade Discord a duas contas. Entre na conta correspondente ou procure o administrador para regularizar a associação.",
+        identity_already_exists: "Esta conta Discord já está vinculada a este ou a outro perfil do Universo dos Crias. Cada identidade só pode pertencer a uma conta. Para adicionar outra, autorize uma conta Discord diferente.",
+        discord_identity_limit_reached: "Esta conta já possui as duas contas Discord permitidas. Desvincule uma delas antes de adicionar outra.",
         manual_linking_disabled: "A vinculação manual está desativada na configuração de autenticação do Supabase. Procure o administrador do projeto.",
         authorization_denied: "A autorização do Discord foi cancelada ou negada. Nenhum vínculo foi criado.",
         pkce_failed: "O navegador não conseguiu concluir a verificação segura do retorno OAuth (PKCE). Abra o site no navegador normal, sem modo anônimo, e tente novamente na mesma aba.",
@@ -560,11 +641,13 @@ async function handleDiscordLinkResult() {
     const result = params.get("discord-link-result");
     if (!result) return;
 
-    const linked = await refreshDiscordLinkStatus();
+    const discordCount = await refreshDiscordLinkStatus();
 
-    if (result === "success" && linked) {
+    if (result === "success" && Number(discordCount) > 0) {
         setDiscordLinkFeedback(
-            "Discord vinculado com sucesso! Nas próximas visitas, você poderá entrar com esse Discord.",
+            discordCount >= 2
+                ? "Segunda conta Discord vinculada com sucesso! Agora você pode entrar nesta conta de escritor usando qualquer uma das duas."
+                : "Discord vinculado com sucesso! Você poderá entrar no Portal do Escritor usando essa conta.",
             "success",
         );
     } else {
@@ -582,7 +665,7 @@ async function handleDiscordLinkResult() {
 
 if (linkDiscordButton) {
     linkDiscordButton.addEventListener("click", async () => {
-        if (linkDiscordButton.dataset.discordLinked === "true") return;
+        if (linkDiscordButton.disabled) return;
 
         linkDiscordButton.disabled = true;
         setDiscordLinkFeedback("Abrindo o Discord para confirmar o vínculo…");
@@ -596,24 +679,35 @@ if (linkDiscordButton) {
                 throw new Error("Sua sessão expirou. Entre novamente antes de vincular o Discord.");
             }
 
+            const identities = await getCurrentUserIdentities();
+            const currentDiscordIdentities = identities.filter((identity) => identity.provider === "discord");
+            if (currentDiscordIdentities.length >= 2) {
+                throw Object.assign(
+                    new Error("Esta conta já possui as duas contas Discord permitidas."),
+                    { code: "discord_identity_limit_reached" },
+                );
+            }
+
             localStorage.setItem(
                 DISCORD_LINK_PENDING_KEY,
-                JSON.stringify({ userId: user.id, startedAt: Date.now() }),
+                JSON.stringify({
+                    userId: user.id,
+                    startedAt: Date.now(),
+                    discordCount: currentDiscordIdentities.length,
+                    discordIdentityIds: currentDiscordIdentities.map((identity) => identity.id),
+                }),
             );
 
             const redirectTo = new URL("./discord-callback.html", window.location.href).href;
-            await linkDiscordIdentity(redirectTo);
+            await linkDiscordIdentity(redirectTo, { maxDiscordIdentities: 2 });
         } catch (error) {
             console.error("[Writer Dashboard] Falha ao vincular Discord:", error);
             localStorage.removeItem(DISCORD_LINK_PENDING_KEY);
-            setDiscordLinkFeedback(
-                error?.message || "Não foi possível iniciar o vínculo com o Discord. Tente novamente.",
-                "error",
-            );
+            setDiscordLinkFeedback(discordLinkErrorMessage(error), "error");
             if (discordLinkControl) {
                 discordLinkControl.title = "Não foi possível iniciar o vínculo.";
             }
-            linkDiscordButton.disabled = false;
+            await refreshDiscordLinkStatus();
         }
     });
 }

@@ -421,7 +421,7 @@ export async function getPublicStoryUniverses() {
     const { data, error } = await supabase
         .from("story_universes")
         .select(`
-            id, name, slug, description, cover_url, cover_path, created_at, updated_at,
+            id, created_by, name, slug, description, cover_url, cover_path, created_at, updated_at,
             story_universe_stories (
                 universe_id, story_id, relationship_type, reading_order, status,
                 stories!story_universe_stories_story_id_fkey (
@@ -457,7 +457,7 @@ export async function getPublicStoryUniverseBySlug(slug) {
     const { data, error } = await supabase
         .from("story_universes")
         .select(`
-            id, name, slug, description, cover_url, cover_path, created_at, updated_at,
+            id, created_by, name, slug, description, cover_url, cover_path, created_at, updated_at,
             story_universe_stories (
                 universe_id, story_id, relationship_type, reading_order, status,
                 stories!story_universe_stories_story_id_fkey (
@@ -482,4 +482,42 @@ export async function getPublicStoryUniverseBySlug(slug) {
         cover_display_url: await getStoryUniverseCoverDisplayUrl(data.cover_path)
             || (isHttpsCoverUrl(data.cover_url) ? data.cover_url : null),
     };
+}
+
+export async function isCurrentUserUniverseManager(universe) {
+    const universeId = positiveId(universe?.id, "Universo");
+
+    // Páginas públicas também são acessadas por visitantes sem sessão.
+    // getUser() retorna AuthSessionMissingError nesse cenário; consultar a
+    // sessão primeiro permite tratar o visitante como não-gerenciador.
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError) throw sessionError;
+    if (!sessionData?.session?.user) return false;
+
+    // Havendo sessão, confirma o usuário no Auth antes de consultar os vínculos.
+    const { data: authData, error: authError } = await supabase.auth.getUser();
+    if (authError) throw authError;
+    const user = authData?.user;
+    if (!user) return false;
+
+    if (String(universe?.created_by ?? "") === String(user.id)) return true;
+
+    const { data: writerAccount, error: writerError } = await supabase
+        .from("writer_accounts")
+        .select("writer_id")
+        .eq("auth_user_id", user.id)
+        .maybeSingle();
+    if (writerError) throw writerError;
+
+    const writerId = Number(writerAccount?.writer_id);
+    if (!Number.isSafeInteger(writerId) || writerId <= 0) return false;
+
+    const { data, error } = await supabase
+        .from("story_universe_collaborators")
+        .select("writer_id")
+        .eq("universe_id", universeId)
+        .eq("writer_id", writerId)
+        .maybeSingle();
+    if (error) throw error;
+    return Boolean(data);
 }

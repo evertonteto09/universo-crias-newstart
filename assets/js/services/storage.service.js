@@ -6,6 +6,10 @@ const COVER_BUCKET =
 
 const CHAPTER_IMAGE_BUCKET =
     "chapter-images";
+const CHAPTER_ATTACHMENT_BUCKET = "chapter-attachments";
+const CHAPTER_VIDEO_BUCKET = "chapter-videos";
+const chapterAttachmentUrlCache = new Map();
+const chapterVideoUrlCache = new Map();
 const STORY_NEWS_IMAGE_BUCKET = "story-news-images";
 
 const COVER_SIGNED_URL_TTL_SECONDS = 15 * 60;
@@ -433,3 +437,216 @@ export async function removeChapterImage(
 
     chapterImageUrlCache.delete(value);
 }
+
+// ==========================
+// ANEXOS NARRATIVOS DE EPISÓDIOS
+// ==========================
+
+const CHAPTER_ATTACHMENT_RULES = Object.freeze({
+    audio: {
+        mp3: { mime: "audio/mpeg", maxBytes: 25 * 1024 * 1024 },
+        wav: { mime: "audio/wav", maxBytes: 25 * 1024 * 1024 },
+        ogg: { mime: "audio/ogg", maxBytes: 25 * 1024 * 1024 },
+    },
+    document: {
+        pdf: { mime: "application/pdf", maxBytes: 20 * 1024 * 1024 },
+        docx: {
+            mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            maxBytes: 20 * 1024 * 1024,
+        },
+    },
+    text: {
+        txt: { mime: "text/plain", maxBytes: 2 * 1024 * 1024 },
+        md: { mime: "text/markdown", maxBytes: 2 * 1024 * 1024 },
+    },
+});
+
+const CHAPTER_VIDEO_RULE = Object.freeze({
+    mime: "video/mp4",
+    maxBytes: 8 * 1024 * 1024,
+});
+
+function getChapterAttachmentPath(path) {
+    const value = String(path ?? "").trim();
+    // Novos caminhos usam UUID.ext; caminhos antigos UUID-nome.ext continuam aceitos.
+    return /^chapters\/\d+\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}(?:\.[a-z0-9]{1,12}|-[^/\\]{1,180})$/iu.test(value)
+        ? value
+        : null;
+}
+
+export function sanitizeChapterAttachmentFilename(value) {
+    const filename = String(value ?? "")
+        .split(/[\\/]/u).pop()
+        .replace(/[\u0000-\u001f\u007f]/gu, "")
+        .replace(/[|]/gu, "_")
+        .replaceAll("]]", "] _")
+        .replace(/\s+/gu, " ")
+        .trim()
+        .slice(0, 150);
+    return filename || "arquivo";
+}
+
+export async function uploadChapterAttachment(chapterId, file, category) {
+    const numericChapterId = Number(chapterId);
+    if (!Number.isSafeInteger(numericChapterId) || numericChapterId <= 0) {
+        throw new Error("Episódio inválido para o anexo.");
+    }
+    if (!(file instanceof File)) {
+        throw new Error("Selecione um arquivo válido.");
+    }
+
+    const filename = sanitizeChapterAttachmentFilename(file.name);
+    const extension = filename.match(/\.([a-z0-9]+)$/iu)?.[1]?.toLowerCase() ?? "";
+    const categoryRules = CHAPTER_ATTACHMENT_RULES[String(category ?? "")];
+    const rule = categoryRules?.[extension];
+    if (!rule) {
+        throw new Error("Formato de arquivo não permitido para essa categoria.");
+    }
+    if (file.size <= 0) {
+        throw new Error("O arquivo está vazio.");
+    }
+    if (file.size > rule.maxBytes) {
+        const limitMb = Math.round(rule.maxBytes / (1024 * 1024));
+        throw new Error(`O arquivo não pode ultrapassar ${limitMb} MB.`);
+    }
+
+    const objectPath = `chapters/${numericChapterId}/${crypto.randomUUID()}.${extension}`;
+    const { error } = await supabase.storage
+        .from(CHAPTER_ATTACHMENT_BUCKET)
+        .upload(objectPath, file, {
+            cacheControl: "3600",
+            contentType: rule.mime,
+            upsert: false,
+        });
+
+    if (error) throw error;
+    return { path: objectPath, filename, mimeType: rule.mime };
+}
+
+function isValidChapterVideoPath(path) {
+    const value = String(path ?? "").trim();
+    // Aceita o novo UUID.mp4 e os caminhos legados UUID-nome-original.mp4.
+    return /^chapters\/\d+\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}(?:\.mp4|-[^/\\]{1,180}\.mp4)$/iu.test(value);
+}
+
+async function validateMp4File(file) {
+    const filename = sanitizeChapterAttachmentFilename(file?.name ?? "");
+    if (!/\.mp4$/iu.test(filename)) throw new Error("Formato não permitido. Envie somente vídeos MP4.");
+    if (file.type && file.type.toLowerCase() !== CHAPTER_VIDEO_RULE.mime) {
+        throw new Error("O arquivo precisa ser identificado como vídeo MP4.");
+    }
+    if (file.size <= 0) throw new Error("O vídeo está vazio.");
+    if (file.size > CHAPTER_VIDEO_RULE.maxBytes) throw new Error("O vídeo não pode ultrapassar 8 MB.");
+    const signature = await file.slice(4, 8).text();
+    if (signature !== "ftyp") throw new Error("O conteúdo do arquivo não parece ser um vídeo MP4 válido.");
+}
+
+export async function uploadChapterVideo(chapterId, file) {
+    const numericChapterId = Number(chapterId);
+    if (!Number.isSafeInteger(numericChapterId) || numericChapterId <= 0) throw new Error("Episódio inválido para o vídeo.");
+    if (!(file instanceof File)) throw new Error("Selecione um vídeo MP4 válido.");
+    await validateMp4File(file);
+    const filename = sanitizeChapterAttachmentFilename(file.name);
+    const objectPath = `chapters/${numericChapterId}/${crypto.randomUUID()}.mp4`;
+    const { error } = await supabase.storage.from(CHAPTER_VIDEO_BUCKET).upload(objectPath, file, {
+        cacheControl: "3600",
+        contentType: CHAPTER_VIDEO_RULE.mime,
+        upsert: false,
+    });
+    if (error) throw error;
+    chapterVideoUrlCache.delete(objectPath);
+    return { path: objectPath, filename, mimeType: CHAPTER_VIDEO_RULE.mime };
+}
+
+export async function getChapterVideoUrl(path) {
+    const value = String(path ?? "").trim();
+    if (!isValidChapterVideoPath(value)) throw new Error("Caminho de vídeo inválido.");
+    const cached = chapterVideoUrlCache.get(value);
+    if (cached && cached.expiresAt > Date.now()) return cached.url;
+    const { data, error } = await supabase.storage.from(CHAPTER_VIDEO_BUCKET).createSignedUrl(value, 60 * 60);
+    if (error) throw error;
+    const url = data?.signedUrl || null;
+    if (url) chapterVideoUrlCache.set(value, { url, expiresAt: Date.now() + 55 * 60 * 1000 });
+    return url;
+}
+
+export async function removeChapterVideo(path) {
+    const value = String(path ?? "").trim();
+    if (!isValidChapterVideoPath(value)) throw new Error("Caminho de vídeo inválido.");
+    const { error } = await supabase.storage.from(CHAPTER_VIDEO_BUCKET).remove([value]);
+    if (error) throw error;
+    chapterVideoUrlCache.delete(value);
+}
+
+export async function getChapterAttachmentUrl(path) {
+    const value = getChapterAttachmentPath(path);
+    if (!value) throw new Error("Caminho de anexo inválido.");
+
+    const cached = chapterAttachmentUrlCache.get(value);
+    if (cached && cached.expiresAt > Date.now()) return cached.url;
+
+    const { data, error } = await supabase.storage
+        .from(CHAPTER_ATTACHMENT_BUCKET)
+        .createSignedUrl(value, 60 * 60);
+    if (error) throw error;
+
+    const url = data?.signedUrl || null;
+    if (url) {
+        chapterAttachmentUrlCache.set(value, {
+            url,
+            expiresAt: Date.now() + 55 * 60 * 1000,
+        });
+    }
+    return url;
+}
+
+export async function removeChapterAttachment(path) {
+    const value = getChapterAttachmentPath(path);
+    if (!value) throw new Error("Caminho de anexo inválido.");
+
+    const { error } = await supabase.storage
+        .from(CHAPTER_ATTACHMENT_BUCKET)
+        .remove([value]);
+    if (error) throw error;
+    chapterAttachmentUrlCache.delete(value);
+}
+
+export function extractChapterAttachmentPaths(content) {
+    const paths = new Set();
+    const regex = /^[ \t]*\[\[attachment:(?:audio|document|text):([^\]\n|]+)\|([^\]\n|]+)(?:\|spoiler)?\]\][ \t]*(?:\r?\n|$)/gimu;
+    for (const match of String(content ?? "").matchAll(regex)) {
+        const path = getChapterAttachmentPath(match[1]);
+        if (path) paths.add(path);
+    }
+    return [...paths];
+}
+
+export function extractChapterVideoPaths(content) {
+    const paths = new Set();
+    const regex = /^[ \t]*\[\[attachment:video:([^\]\n|]+)\|([^\]\n|]+)(?:\|spoiler)?\]\][ \t]*(?:\r?\n|$)/gimu;
+    for (const match of String(content ?? "").matchAll(regex)) {
+        const path = String(match[1] ?? "").trim();
+        if (isValidChapterVideoPath(path)) paths.add(path);
+    }
+    return [...paths];
+}
+
+export async function removeChapterAttachmentsFromContent(content) {
+    const paths = extractChapterAttachmentPaths(content);
+    if (!paths.length) return;
+
+    const { error } = await supabase.storage
+        .from(CHAPTER_ATTACHMENT_BUCKET)
+        .remove(paths);
+    if (error) throw error;
+    for (const path of paths) chapterAttachmentUrlCache.delete(path);
+}
+
+export async function removeChapterVideosFromContent(content) {
+    const paths = extractChapterVideoPaths(content);
+    if (!paths.length) return;
+    const { error } = await supabase.storage.from(CHAPTER_VIDEO_BUCKET).remove(paths);
+    if (error) throw error;
+    for (const path of paths) chapterVideoUrlCache.delete(path);
+}
+

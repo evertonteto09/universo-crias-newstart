@@ -48,11 +48,24 @@ export async function signInWithDiscord(redirectTo = window.location.href) {
     if (error) throw error;
 }
 
-export async function linkDiscordIdentity(redirectTo = window.location.href) {
+export async function linkDiscordIdentity(redirectTo = window.location.href, { maxDiscordIdentities = 2 } = {}) {
     const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
     if (sessionError) throw sessionError;
     if (!sessionData?.session?.user) {
         throw new Error("Entre primeiro com sua conta atual de escritor para vincular o Discord.");
+    }
+
+    const { data: identitiesData, error: identitiesError } = await supabase.auth.getUserIdentities();
+    if (identitiesError) throw identitiesError;
+    const discordIdentities = (identitiesData?.identities ?? [])
+        .filter((identity) => identity?.provider === "discord");
+    const maximum = Math.max(1, Math.min(2, Number(maxDiscordIdentities) || 2));
+    if (discordIdentities.length >= maximum) {
+        const error = new Error(maximum === 1
+            ? "Esta conta já possui um Discord vinculado."
+            : "Esta conta já atingiu o limite de 2 contas Discord.");
+        error.code = "discord_identity_limit_reached";
+        throw error;
     }
 
     const { data, error } = await supabase.auth.linkIdentity({

@@ -1,5 +1,9 @@
 import { supabase } from "../core/supabase.js";
-import { removeChapterImagesFromContent } from "./storage.service.js";
+import {
+    removeChapterImagesFromContent,
+    removeChapterAttachmentsFromContent,
+    removeChapterVideosFromContent,
+} from "./storage.service.js";
 import { getSeasonPublicationStatus } from "./season.service.js";
 
 async function readSeasonStatusAfterChapterWrite(seasonId) {
@@ -306,14 +310,19 @@ export async function deleteChapter(chapterId) {
     }
 
     try {
-        await removeChapterImagesFromContent(
-            chapter.content,
-        );
+        await removeChapterImagesFromContent(chapter.content);
     } catch (error) {
-        console.warn(
-            "Não foi possível limpar algumas imagens do episódio.",
-            error,
-        );
+        console.warn("Não foi possível limpar algumas imagens do episódio.", error);
+    }
+    try {
+        await removeChapterAttachmentsFromContent(chapter.content);
+    } catch (error) {
+        console.warn("Não foi possível limpar alguns anexos narrativos do episódio.", error);
+    }
+    try {
+        await removeChapterVideosFromContent(chapter.content);
+    } catch (error) {
+        console.warn("Não foi possível limpar alguns vídeos narrativos do episódio.", error);
     }
 
     const { data, error } = await supabase

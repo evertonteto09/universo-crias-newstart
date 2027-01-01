@@ -1,4 +1,5 @@
 import { setupTheme } from "../core/theme.js?v=20261107-tab-icons-1";
+import { bindFindReplace } from "../core/find-replace.js?v=20261224-find-replace-1";
 import {
     escapeHtml,
     showMessage,
@@ -35,7 +36,12 @@ import { supabase } from "../core/supabase.js";
 import {
     getChapterImageUrl,
     removeChapterImage,
-} from "../services/storage.service.js?v=20261028-spoiler-news-images-1";
+    uploadChapterAttachment,
+    removeChapterAttachment,
+    uploadChapterVideo,
+    removeChapterVideo,
+    sanitizeChapterAttachmentFilename,
+} from "../services/storage.service.js?v=20261229-safe-storage-keys-2";
 
 import {
     openConfirmModal,
@@ -436,6 +442,9 @@ function openSchedulePublicationModal() {
             <p class="muted">A contagem regressiva pública só aparece quando a história também está publicada. A estreia pode ocorrer até aproximadamente um minuto depois do horário escolhido, conforme o ciclo do agendador.</p>
         `,
         onSubmit: async (form) => {
+            assertOpeningLineHasNoNarrativeAttachment(
+                document.querySelector("#chapter-content")?.value ?? "",
+            );
             const localValue = form.querySelector("#scheduled-publication-input")?.value;
             if (!localValue) throw new Error("Escolha a data e o horário da estreia.");
             const scheduledDate = new Date(localValue);
@@ -479,6 +488,9 @@ function confirmCancelSchedule() {
         confirmLabel: "Cancelar estreia",
         danger: true,
         onConfirm: async () => {
+            assertOpeningLineHasNoNarrativeAttachment(
+                document.querySelector("#chapter-content")?.value ?? "",
+            );
             const updated = await cancelChapterPublicationSchedule(chapter.id, {
                 title: document.querySelector("#chapter-title").value,
                 content: document.querySelector("#chapter-content").value,
@@ -575,19 +587,30 @@ function render() {
 
                 <div class="chapter-media-tools">
                     <button
-                        id="insert-image-button"
+                        id="insert-attachment-button"
                         class="secondary-button"
                         type="button"
                     >
-                        🖼️ Inserir imagem
+                        📎 Elementos narrativos
+                    </button>
+
+                    <button
+                        id="chapter-find-replace-button"
+                        class="secondary-button"
+                        type="button"
+                        aria-expanded="false"
+                        aria-controls="chapter-find-replace-host"
+                    >
+                        🔎 Localizar e substituir
                     </button>
 
                     <span class="muted">
-                        A imagem será inserida na posição atual do cursor.
-                        Linhas de imagem são protegidas e só podem ser removidas pelo gerenciador abaixo.
+                        Atalho: Ctrl + H. As referências de imagens e anexos permanecem protegidas.
                     </span>
                 </div>
             </div>
+
+            <div id="chapter-find-replace-host"></div>
 
             <textarea
                 id="chapter-content"
@@ -597,6 +620,12 @@ function render() {
             >${escapeHtml(
                 chapter.content || ""
             )}</textarea>
+            <small class="field-help dynamic-format-help">
+                Formatação: <code>**negrito**</code>, <code>*itálico*</code>, <code>__sublinhado__</code>,
+                <code>~~riscado~~</code>, <code>||spoiler||</code> e <code>&#96;código&#96;</code>.
+                Links: <code>[texto](https://exemplo.com)</code>.
+                Títulos: <code>#</code>, <code>##</code> ou <code>###</code>. Citações: <code>&lt;</code> no início e <code>&gt;</code> no fim.
+            </small>
 
             <section
                 class="chapter-images-manager"
@@ -637,6 +666,22 @@ function render() {
                 </div>
             </section>
 
+            <section class="chapter-attachments-manager" id="chapter-attachments-manager">
+                <div class="chapter-images-manager-header">
+                    <div>
+                        <span class="eyebrow">ELEMENTOS NARRATIVOS</span>
+                        <h2 class="chapter-images-manager-title">Arquivos do episódio</h2>
+                        <p class="muted">
+                            Vídeos, áudios, documentos e arquivos de texto inseridos no conteúdo aparecem aqui.
+                            Use o X para remover o anexo e apagar o arquivo do Storage.
+                        </p>
+                    </div>
+                    <span class="muted" id="chapter-attachments-count">0 arquivos</span>
+                </div>
+                <div id="chapter-attachments-list" class="chapter-attachments-list">
+                    <div class="chapter-image-manager-empty muted">Nenhum elemento narrativo inserido neste episódio.</div>
+                </div>
+            </section>
 
             <div class="editor-actions sticky-actions">
                 <button
@@ -708,10 +753,15 @@ function render() {
                 </p>
 
                 <p>
-                    Para ilustrar uma cena, use <strong>Inserir imagem</strong>.
-                    Arquivos enviados ficam no Storage e a referência é salva
-                    junto do texto do episódio. Linhas de imagem ficam protegidas
-                    contra edição manual; use o X da imagem para removê-las.
+                    Para inserir imagens, vídeos MP4, áudios, documentos ou arquivos de texto, use <strong>Elementos narrativos</strong>.
+                    As referências desses arquivos ficam protegidas contra edição manual; use os gerenciadores
+                    para alterar spoilers ou remover anexos.
+                </p>
+
+                <p>
+                    <strong>Primeira linha reservada:</strong> ela aceita somente o texto inicial do episódio (sem capa)
+                    ou a imagem de capa. Vídeos, áudios, documentos e arquivos de texto devem ser inseridos
+                    a partir da segunda linha.
                 </p>
             </aside>
         </section>
@@ -721,26 +771,23 @@ function render() {
     bind();
     syncProtectedImageSnapshot();
     renderChapterImages();
+    renderChapterAttachments();
 }
 
 function getProtectedImageRanges(content) {
     const source = String(content ?? "");
     const ranges = [];
-
-    const regex =
-        /^[ \t]*\[\[image:([^\]\n|]+)(?:\|([^\]\n]*))?\]\][ \t]*(?:\r?\n|$)/gim;
+    const regex = /^[ \t]*(?:\[\[image:[^\]\n|]+(?:\|[^\]\n]*)?\]\]|\[\[attachment:(?:audio|document|text|video):[^\]\n|]+\|[^\]\n|]+(?:\|spoiler)?\]\])[ \t]*(?:\r?\n|$)/gimu;
 
     for (const match of source.matchAll(regex)) {
         const start = Number(match.index) || 0;
         const raw = String(match[0] ?? "");
-
         ranges.push({
             start,
             end: start + raw.length,
             token: raw.replace(/\r?\n$/u, ""),
         });
     }
-
     return ranges;
 }
 
@@ -807,7 +854,7 @@ function showProtectedImageMessage() {
 
     showMessage(
         message,
-        "A linha da imagem é protegida. Use o X da imagem para removê-la.",
+        "As referências de imagens e anexos são protegidas. Use os gerenciadores para alterar ou remover esses elementos.",
         "error",
     );
 }
@@ -1047,6 +1094,7 @@ function bindProtectedImageEditing(textarea) {
                 );
                 updateCounter();
                 renderChapterImages();
+                renderChapterAttachments();
                 event.stopImmediatePropagation();
                 showProtectedImageMessage();
                 return;
@@ -1189,6 +1237,15 @@ async function save(status) {
         ? undefined
         : status;
 
+    try {
+        assertOpeningLineHasNoNarrativeAttachment(
+            document.querySelector("#chapter-content")?.value ?? "",
+        );
+    } catch (error) {
+        showMessage(message, error.message, "error");
+        return;
+    }
+
     showMessage(
         message,
         effectiveStatus === "published"
@@ -1280,6 +1337,60 @@ async function save(status) {
 }
 
 
+const OPENING_LINE_ATTACHMENT_MESSAGE =
+    "A primeira linha do episódio é reservada ao texto inicial ou à imagem de capa. Insira vídeos, áudios, documentos e arquivos de texto a partir da segunda linha.";
+
+function getOpeningLineEnd(content) {
+    const source = String(content ?? "").replace(/\r\n?/gu, "\n");
+    const lines = source.split("\n");
+    let offset = 0;
+
+    for (const line of lines) {
+        if (line.trim().length > 0) {
+            // O limite é exclusivo e termina antes da quebra de linha.
+            // Assim, o cursor imediatamente depois do texto inicial pode inserir
+            // o primeiro elemento narrativo na linha seguinte.
+            return offset + line.length;
+        }
+        offset += line.length + 1;
+    }
+
+    // Enquanto o conteúdo estiver vazio, ou contiver apenas linhas em branco,
+    // a primeira linha continua reservada e não pode receber anexos.
+    return source.length + 1;
+}
+
+function isSelectionInsideOpeningLine(start, end, content) {
+    const boundary = getOpeningLineEnd(content);
+    const safeStart = Math.max(0, Number(start) || 0);
+    const safeEnd = Math.max(safeStart, Number(end) || safeStart);
+
+    if (safeStart === safeEnd) return safeStart < boundary;
+    return safeStart < boundary && safeEnd > 0;
+}
+
+function isAttachmentInsertionBlocked() {
+    const textarea = document.querySelector("#chapter-content");
+    if (!textarea) return false;
+    return isSelectionInsideOpeningLine(
+        imageInsertSelection.start,
+        imageInsertSelection.end,
+        textarea.value,
+    );
+}
+
+function hasAttachmentInOpeningLine(content) {
+    const lines = String(content ?? "").replace(/\r\n?/gu, "\n").split("\n");
+    const firstContentLine = lines.find((line) => line.trim().length > 0);
+    return Boolean(firstContentLine && /\[\[attachment:(?:audio|document|text|video):/iu.test(firstContentLine));
+}
+
+function assertOpeningLineHasNoNarrativeAttachment(content) {
+    if (hasAttachmentInOpeningLine(content)) {
+        throw new Error(OPENING_LINE_ATTACHMENT_MESSAGE);
+    }
+}
+
 function rememberImageSelection() {
     const textarea =
         document.querySelector(
@@ -1331,16 +1442,21 @@ async function uploadChapterImageDirect(file) {
         );
     }
 
-    const safeName =
-        file.name
-            .replace(/[^a-zA-Z0-9._() -]/gu, "_")
-            .replace(/\s+/gu, " ")
-            .trim()
-            .slice(0, 150) ||
-        "imagem";
+    const imageMimeExtensions = {
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/webp": "webp",
+        "image/gif": "gif",
+        "image/avif": "avif",
+    };
+    const filenameExtension = String(file.name ?? "").match(/\.([a-z0-9]{1,12})$/iu)?.[1]?.toLowerCase();
+    const extension = imageMimeExtensions[String(file.type ?? "").toLowerCase()]
+        || filenameExtension
+        || "img";
 
+    // O nome original não entra na chave do Storage; ele permanece apenas nos dados de apresentação.
     const path =
-        `chapters/${chapter.id}/${crypto.randomUUID()}-${safeName}`;
+        `chapters/${chapter.id}/${crypto.randomUUID()}.${extension}`;
 
     const { data, error } =
         await supabase.storage
@@ -1372,13 +1488,17 @@ async function uploadChapterImageDirect(file) {
     return data;
 }
 
-function insertImageToken(token) {
+function insertChapterToken(token) {
     const textarea =
         document.querySelector(
             "#chapter-content"
         );
 
     if (!textarea) return;
+
+    if (String(token).startsWith("[[attachment:") && isAttachmentInsertionBlocked()) {
+        throw new Error(OPENING_LINE_ATTACHMENT_MESSAGE);
+    }
 
     const value = textarea.value;
     const start = Math.min(
@@ -1864,8 +1984,271 @@ async function deleteChapterImage(path) {
     });
 }
 
-function openImageInsertModal() {
+function parseChapterAttachmentTokens(content) {
+    const regex = /^\s*\[\[attachment:(audio|document|text|video):([^\]\n|]+)\|([^\]\n|]+)(?:\|(spoiler))?\]\]\s*$/i;
+    const attachments = [];
+    const lines = String(content ?? "").replaceAll("\r\n", "\n").split("\n");
+
+    lines.forEach((line, lineIndex) => {
+        const match = line.match(regex);
+        if (!match) return;
+        const type = String(match[1] ?? "").toLowerCase();
+        const path = String(match[2] ?? "").trim();
+        const filename = String(match[3] ?? "").trim();
+        if (!path.startsWith("chapters/") || !filename) return;
+        attachments.push({
+            type,
+            path,
+            filename,
+            spoiler: String(match[4] ?? "").toLowerCase() === "spoiler",
+            internal: true,
+            lineIndex,
+        });
+    });
+    return attachments;
+}
+
+function updateChapterAttachmentSpoiler(path, enabled) {
+    const textarea = document.querySelector("#chapter-content");
+    if (!textarea) return;
+    const lines = String(textarea.value ?? "").replaceAll("\r\n", "\n").split("\n");
+    const regex = /^(\s*)\[\[attachment:(audio|document|text|video):([^\]\n|]+)\|([^\]\n|]+)(?:\|(spoiler))?\]\](\s*)$/i;
+    const lineIndex = lines.findIndex((line) => {
+        const match = line.match(regex);
+        return match && String(match[3] ?? "").trim() === String(path ?? "").trim();
+    });
+    if (lineIndex < 0) return;
+    const match = lines[lineIndex].match(regex);
+    if (!match) return;
+    lines[lineIndex] = `${match[1]}[[attachment:${match[2].toLowerCase()}:${match[3]}|${match[4]}${enabled ? "|spoiler" : ""}]]${match[6]}`;
+
+    bypassProtectedGuard += 1;
+    try {
+        textarea.value = lines.join("\n");
+        textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    } finally {
+        bypassProtectedGuard -= 1;
+    }
+    syncProtectedImageSnapshot(textarea);
+    showMessage(document.querySelector("#chapter-message"), `Spoiler ${enabled ? "ativado" : "desativado"}. Salve o episódio para confirmar a alteração.`, "success");
+}
+
+function removeChapterAttachmentToken(content, targetPath) {
+    const target = String(targetPath ?? "").trim();
+    const regex = /^\s*\[\[attachment:(?:audio|document|text|video):([^\]\n|]+)\|[^\]\n|]+(?:\|spoiler)?\]\]\s*$/i;
+    return String(content ?? "").split(/\r?\n/u).filter((line) => {
+        const match = line.match(regex);
+        return !match || String(match[1] ?? "").trim() !== target;
+    }).join("\n");
+}
+
+function attachmentTypeLabel(type) {
+    return ({ audio: "Áudio", document: "Documento", text: "Texto", video: "Vídeo MP4" })[type] ?? "Arquivo";
+}
+
+function attachmentTypeIcon(type) {
+    return ({ audio: "🎵", document: "📄", text: "📝", video: "🎬" })[type] ?? "📎";
+}
+
+function renderChapterAttachments() {
+    const list = document.querySelector("#chapter-attachments-list");
+    const count = document.querySelector("#chapter-attachments-count");
+    const textarea = document.querySelector("#chapter-content");
+    if (!list || !count || !textarea) return;
+
+    const attachments = parseChapterAttachmentTokens(textarea.value);
+    count.textContent = `${attachments.length.toLocaleString("pt-BR")} ${attachments.length === 1 ? "arquivo" : "arquivos"}`;
+
+    if (!attachments.length) {
+        list.innerHTML = '<div class="chapter-image-manager-empty muted">Nenhum elemento narrativo inserido neste episódio.</div>';
+        return;
+    }
+
+    list.innerHTML = attachments.map((item, index) => `
+        <article class="chapter-attachment-card" data-attachment-path="${escapeHtml(item.path)}">
+            <div class="chapter-attachment-icon" aria-hidden="true">${attachmentTypeIcon(item.type)}</div>
+            <div class="chapter-attachment-info">
+                <strong>${escapeHtml(item.filename)}</strong>
+                <span class="chapter-image-card-origin">${attachmentTypeLabel(item.type)} · arquivo ${index + 1} de ${attachments.length}</span>
+                <span class="chapter-image-card-path">${escapeHtml(item.path)}</span>
+                <label class="chapter-image-spoiler-control">
+                    <input type="checkbox" data-toggle-attachment-spoiler="${escapeHtml(item.path)}" ${item.spoiler ? "checked" : ""}>
+                    Marcar como spoiler
+                </label>
+            </div>
+            <button type="button" class="chapter-image-delete chapter-attachment-delete" data-delete-attachment="${escapeHtml(item.path)}" aria-label="Excluir anexo" title="Excluir anexo">×</button>
+        </article>
+    `).join("");
+
+    list.querySelectorAll("[data-toggle-attachment-spoiler]").forEach((checkbox) => {
+        checkbox.addEventListener("change", () => updateChapterAttachmentSpoiler(checkbox.dataset.toggleAttachmentSpoiler || "", checkbox.checked));
+    });
+    list.querySelectorAll("[data-delete-attachment]").forEach((button) => {
+        button.addEventListener("click", () => deleteChapterAttachment(button.dataset.deleteAttachment || ""));
+    });
+}
+
+async function deleteChapterAttachment(path) {
+    const textarea = document.querySelector("#chapter-content");
+    if (!textarea || !path) return;
+    const attachment = parseChapterAttachmentTokens(textarea.value).find((item) => item.path === path);
+    if (!attachment) return;
+
+    openConfirmModal({
+        eyebrow: "ELEMENTO NARRATIVO",
+        title: "Excluir anexo?",
+        message: `Remover <strong>${escapeHtml(attachment.filename)}</strong>?`,
+        details: "<p>A referência será removida do episódio e o arquivo enviado será apagado do Storage.</p><span><strong>Esta ação é definitiva.</strong></span>",
+        confirmLabel: "Excluir anexo",
+        onConfirm: async () => {
+            const message = document.querySelector("#chapter-message");
+            const nextContent = removeChapterAttachmentToken(textarea.value, path);
+            if (nextContent === textarea.value) throw new Error("A referência desse anexo não foi encontrada no texto.");
+            showMessage(message, "Removendo anexo...");
+            try {
+                const updated = await updateChapter(chapter.id, {
+                    title: document.querySelector("#chapter-title").value,
+                    content: nextContent,
+                    status: chapter.status,
+                });
+                chapter = { ...chapter, ...updated };
+                bypassProtectedGuard += 1;
+                try {
+                    textarea.value = nextContent;
+                    updateCounter();
+                } finally {
+                    bypassProtectedGuard -= 1;
+                }
+                syncProtectedImageSnapshot(textarea);
+                if (attachment.type === "video") await removeChapterVideo(path);
+                else await removeChapterAttachment(path);
+                showMessage(message, "Elemento narrativo removido do episódio e do Storage.", "success");
+                renderChapterAttachments();
+            } catch (error) {
+                console.error("Erro ao remover anexo narrativo:", error);
+                showMessage(message, error.message || "Não foi possível remover o anexo.", "error");
+                renderChapterAttachments();
+            }
+        },
+    });
+}
+
+function rememberAttachmentSelection() {
     rememberImageSelection();
+}
+
+function detectChapterAttachmentCategory(file) {
+    const filename = sanitizeChapterAttachmentFilename(file?.name ?? "");
+    const extension = filename.match(/\.([a-z0-9]+)$/iu)?.[1]?.toLowerCase() ?? "";
+
+    if (extension === "mp4") {
+        if (file?.type && String(file.type).toLowerCase() !== "video/mp4") throw new Error("O arquivo precisa ser identificado como vídeo MP4.");
+        if (Number(file?.size) > 8 * 1024 * 1024) throw new Error("O vídeo não pode ultrapassar 8 MB.");
+        return "video";
+    }
+    if (["mp3", "wav", "ogg"].includes(extension)) return "audio";
+    if (["pdf", "docx"].includes(extension)) return "document";
+    if (["txt", "md"].includes(extension)) return "text";
+
+    throw new Error(
+        "Formato não permitido. Utilize MP4 (até 8 MB), MP3, WAV, OGG, PDF, DOCX, TXT ou MD."
+    );
+}
+
+function openAttachmentInsertModal() {
+    rememberAttachmentSelection();
+    const attachmentInsertionBlocked = isAttachmentInsertionBlocked();
+
+    const modal = openFormModal({
+        title: "Elementos narrativos",
+        eyebrow: "ADICIONAR AO EPISÓDIO",
+        width: "680px",
+        html: `
+            <div class="narrative-element-menu">
+                <p class="muted modal-help-text">
+                    Escolha uma imagem ou selecione um arquivo. O formato dos arquivos será identificado automaticamente pela extensão.
+                </p>
+
+                <button
+                    id="narrative-image-option"
+                    class="secondary-button"
+                    type="button"
+                >
+                    🖼️ Inserir imagem
+                </button>
+
+                <label>
+                    Vídeo, áudio, documento ou arquivo de texto
+                    <input
+                        id="chapter-attachment-file"
+                        type="file"
+                        accept=".mp4,video/mp4,.mp3,.wav,.ogg,.pdf,.docx,.txt,.md,audio/mpeg,audio/wav,audio/ogg,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown"
+                    >
+                </label>
+
+                <p class="muted modal-help-text" id="chapter-attachment-selection-info">
+                    ${attachmentInsertionBlocked ? OPENING_LINE_ATTACHMENT_MESSAGE : `Formatos aceitos: MP4, MP3, WAV, OGG, PDF, DOCX, TXT e MD. Limites: vídeo MP4 até 8 MB; áudio até 25 MB; documentos até 20 MB; textos até 2 MB.`}
+                </p>
+
+                <p class="muted modal-help-text">
+                    O nome original do arquivo será exibido ao leitor. Você poderá marcar o anexo como spoiler depois de inseri-lo.
+                </p>
+            </div>
+        `,
+        onSubmit: async (form) => {
+            if (isAttachmentInsertionBlocked()) {
+                throw new Error(OPENING_LINE_ATTACHMENT_MESSAGE);
+            }
+            const file = form.querySelector("#chapter-attachment-file").files?.[0];
+            if (!file) throw new Error("Selecione um arquivo ou escolha Inserir imagem.");
+
+            const type = detectChapterAttachmentCategory(file);
+            const uploaded = type === "video"
+                ? await uploadChapterVideo(chapter.id, file)
+                : await uploadChapterAttachment(chapter.id, file, type);
+            insertChapterToken(`[[attachment:${type}:${uploaded.path}|${sanitizeChapterAttachmentFilename(file.name)}]]`);
+            showMessage(document.querySelector("#chapter-message"), "Elemento narrativo enviado e inserido no episódio.", "success");
+            renderChapterAttachments();
+            return true;
+        },
+    });
+
+    const imageOption = modal.body.querySelector("#narrative-image-option");
+    const fileInput = modal.body.querySelector("#chapter-attachment-file");
+    const selectionInfo = modal.body.querySelector("#chapter-attachment-selection-info");
+    const submitButton = modal.body.querySelector('button[type="submit"]');
+
+    if (submitButton) {
+        submitButton.textContent = "Enviar e inserir arquivo";
+        if (attachmentInsertionBlocked) submitButton.disabled = true;
+    }
+    if (fileInput && attachmentInsertionBlocked) fileInput.disabled = true;
+
+    imageOption?.addEventListener("click", () => {
+        modal.close();
+        // A seleção do cursor foi memorizada ao abrir o menu; não a sobrescreva
+        // com a seleção do botão dentro do diálogo.
+        openImageInsertModal(false);
+    });
+
+    fileInput?.addEventListener("change", () => {
+        const file = fileInput.files?.[0];
+        if (!file || !selectionInfo) return;
+
+        try {
+            const type = detectChapterAttachmentCategory(file);
+            const typeLabel = attachmentTypeLabel(type);
+            const limit = type === "video" ? 8 : type === "audio" ? 25 : type === "document" ? 20 : 2;
+            const sizeMb = file.size / (1024 * 1024);
+            selectionInfo.textContent = `${typeLabel} identificado automaticamente · ${file.name} · ${sizeMb.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} MB (limite ${limit} MB).`;
+        } catch (error) {
+            selectionInfo.textContent = error.message;
+        }
+    });
+}
+
+function openImageInsertModal(rememberSelection = true) {
+    if (rememberSelection) rememberImageSelection();
 
     const modal = openFormModal({
         title: "Inserir imagem",
@@ -1996,7 +2379,7 @@ function openImageInsertModal() {
                 source = parsed.href;
             }
 
-            insertImageToken(
+            insertChapterToken(
                 `[[image:${source}|${alt}]]`
             );
 
@@ -2067,11 +2450,19 @@ function bind() {
         textarea
     );
 
+    bindFindReplace({
+        textarea,
+        triggerButton: document.querySelector("#chapter-find-replace-button"),
+        panelHost: document.querySelector("#chapter-find-replace-host"),
+        getProtectedRanges: () => getProtectedImageRanges(textarea.value),
+    });
+
     textarea.addEventListener(
         "input",
         () => {
             updateCounter();
             renderChapterImages();
+            renderChapterAttachments();
             scheduleChapterPresenceTitleUpdate();
 
             clearTimeout(
@@ -2096,10 +2487,10 @@ function bind() {
     );
 
     document.querySelector(
-        "#insert-image-button"
-    ).addEventListener(
+        "#insert-attachment-button"
+    )?.addEventListener(
         "click",
-        openImageInsertModal,
+        openAttachmentInsertModal,
     );
 
     document.querySelector(
